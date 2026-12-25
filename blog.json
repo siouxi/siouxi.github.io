@@ -4,6 +4,17 @@
   "nombre": "Lena",
   "frase": "Estudio Estadística. Aquí publico fotos, vídeos y lo que opino."
  },
- "posts": [],
- "rev": 1798233791305
+ "posts": [
+  {
+   "id": "my3i126c1op",
+   "tipo": "opinion",
+   "titulo": "Writing Again",
+   "html": "<p>Honestly, I got tired of using social media and not writing much. This is an attempt to make my education more human and to chart my progress in life.</p><p>My name is Helena, and I hope you find this blog entertaining, or at least interesting.</p>",
+   "fecha": "2026-12-25",
+   "creado": "2026-12-25T21:29:48.800Z",
+   "enlace": "",
+   "media": []
+  }
+ ],
+ "rev": 1798234189564
 }
