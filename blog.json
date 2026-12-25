@@ -6,6 +6,25 @@
  },
  "posts": [
   {
+   "id": "my3imgswccf",
+   "tipo": "foto",
+   "titulo": "Confidence: A Stochastic Process",
+   "html": "<p>I love how my degree has the ability to make me feel so smart and so stupid at the same time. I'm reading stochastic analysis and it's seriously kicking my butt.</p><p>I think it's one of my favorite areas of my degree. I wish they offered the course more often; it feels more like an urban legend than something I can actually enroll in. So, to keep myself entertained, I borrowed the book from a good friend (I'll give it back someday, Juan, I promise).</p>",
+   "fecha": "2026-12-25",
+   "creado": "2026-12-25T21:51:12.551Z",
+   "enlace": "",
+   "media": [
+    {
+     "kind": "img",
+     "w": 1125,
+     "h": 2000,
+     "alt": "Stochastic Analysis by Liliana Blanco Castañeda and Myriam Muñoz",
+     "src": "media/my3imgswccf-my3ipkeb8wh.jpg",
+     "mini": "media/my3imgswccf-my3ipkeb8wh-m.jpg"
+    }
+   ]
+  },
+  {
    "id": "my3i126c1op",
    "tipo": "opinion",
    "titulo": "Writing Again",
@@ -16,5 +35,5 @@
    "media": []
   }
  ],
- "rev": 1798234284341
+ "rev": 1798235474896
 }
