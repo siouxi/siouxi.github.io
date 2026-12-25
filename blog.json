@@ -2,7 +2,7 @@
  "app": "blog-helena",
  "cfg": {
   "nombre": "Lena",
-  "frase": "Estudio Estadística. Aquí publico fotos, vídeos y lo que opino."
+  "frase": "I study Statistics. Here I post photos, videos, and my opinions btw."
  },
  "posts": [
   {
@@ -16,5 +16,5 @@
    "media": []
   }
  ],
- "rev": 1798234189564
+ "rev": 1798234284341
 }
