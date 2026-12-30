@@ -108,6 +108,26 @@ main{flex:1}
 .texto pre{background:var(--tinta);color:#E8F0F6;padding:1rem 1.2rem;border-radius:4px;overflow-x:auto;white-space:pre;tab-size:2}
 .texto code,.nota code{background:#C7DBE7;padding:.08em .32em;border-radius:3px}
 .texto pre code{background:none;padding:0}
+.texto table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font:400 .92em/1.45 var(--g);font-variant-numeric:tabular-nums}
+.texto th,.texto td{border-bottom:1px solid var(--linea);padding:.45rem .9rem;text-align:left;vertical-align:top;min-width:4rem}
+.texto thead th{border-bottom:2px solid var(--tinta);font-weight:700}
+.editor table{display:table}.editor th,.editor td{border:1px dashed #7E97AA;min-width:6rem;height:2.2rem}
+.barra-tabla{margin-top:0;gap:.3rem 1.1rem;font-size:.92rem}
+.caja{padding:.8rem 1.1rem;border-left:4px solid var(--opinion);background:rgba(255,255,255,.55)}
+.caja>*+*{margin-top:.7em}
+.caja[data-tipo=theorem],.caja[data-tipo=lemma],.caja[data-tipo=proposition],.caja[data-tipo=corollary]{font-style:italic}
+.caja[data-tipo=definition]{border-color:var(--video)}.caja[data-tipo=example],.caja[data-tipo=remark]{border-color:var(--suave)}
+.caja[data-tipo=proof]{border:0;background:none;padding:0}.caja[data-tipo=proof]>:last-child::after{content:"∎";float:right;margin-left:1rem}
+.caja-tit{font-weight:700;font-style:normal}.caja[data-tipo=proof] .caja-tit,.caja[data-tipo=remark] .caja-tit{font-weight:400;font-style:italic}
+.editor .caja::before{content:attr(data-tipo);display:block;font:700 .72rem/1 var(--g);text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin-bottom:.5rem}
+.editor .caja[data-nombre]::before{content:attr(data-tipo) " · " attr(data-nombre)}
+.editor .caja{font-style:normal}.editor .caja[data-tipo=proof]{border-left:4px dotted var(--suave);padding-left:1.1rem}
+.embed{margin:0}.embed iframe{width:100%;border:1px solid var(--linea);background:var(--papel)}.embed figcaption{font:500 .85rem var(--g);margin-top:.3rem;color:var(--suave)}
+.cita a,.nota-ref{text-decoration:none;font-weight:600;color:var(--opinion)}.nota-ref{font:700 .72em var(--g);padding:0 .1em}
+.refs{list-style:none;padding-left:0!important}.refs li{padding-left:2.6em;text-indent:-2.6em}.refs li::before{content:"[" attr(data-n) "]";display:inline-block;width:2.6em;text-indent:0;font-weight:600}
+.notas{margin-top:2.5rem;border-top:1px solid var(--linea);padding-top:1rem;font-size:.9em}.notas h2{font-size:1.1rem;margin-top:0}.notas ol{padding-left:1.4em}.nota-vuelta{text-decoration:none;margin-left:.2em}
+.resalta{background:#FFF3B0;transition:background .3s}
+.ayuda{margin-top:.6rem;font-size:.93rem;color:var(--suave)}.ayuda summary{cursor:pointer;font-weight:600;color:var(--tinta)}.ayuda ul{margin-top:.5rem;padding-left:1.2em;display:grid;gap:.35rem}
 .formula.aparte{display:block;overflow-x:auto;overflow-y:hidden;padding:.1em 0}.formula.aparte .katex-display{margin:.6em 0}
 .vista{margin-top:1rem;padding:1.2rem 1.4rem;background:var(--papel);border:1px dashed var(--linea)}
 .pie{border-top:1px solid var(--linea);margin-top:3rem;padding-top:1.1rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 2rem}
@@ -221,19 +241,37 @@ const db = {
 };
 /* deja solo el formato que ofrece el editor */
 const PERMITE = { P: 'p', DIV: 'p', BR: 'br', B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', A: 'a', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', H1: 'h2', H2: 'h2', H3: 'h2', H4: 'h2', PRE: 'pre', CODE: 'code' };
-const BLOQUE = new Set(['p', 'blockquote', 'ul', 'ol', 'h2', 'pre']);
+const BLOQUE = new Set(['p', 'blockquote', 'ul', 'ol', 'h2', 'pre', 'table', 'div']);
+/* cajas de teorema: el tipo decide el nombre y la numeración */
+const CAJAS = { theorem: 'Theorem', lemma: 'Lemma', proposition: 'Proposition', corollary: 'Corollary', definition: 'Definition', example: 'Example', remark: 'Remark', proof: 'Proof' };
 /* el texto de un bloque de código, con sus saltos de línea */
 const textoPre = n => { const c = n.cloneNode(true); c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); c.querySelectorAll('div,p').forEach(d => d.prepend('\n')); return c.textContent.replace(/\u200B/g, '').replace(/^\n+|\s+$/g, '') };
-function limpia(html) {
+function limpia(html, enCaja = false) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');
   const pasa = (de, a) => {
     for (const n of de.childNodes) {
       if (n.nodeType === 3) { a.append(n.data.replace(/\u200B/g, '')); continue }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|MATH|TITLE|HEAD)$/i.test(n.tagName)) continue;
+      if (n.tagName === 'DIV' && CAJAS[n.dataset.tipo] && a.nodeName === 'SECTION' && !enCaja) {
+        const e = document.createElement('div'); e.className = 'caja'; e.dataset.tipo = n.dataset.tipo;
+        const nom = (n.dataset.nombre || '').trim().slice(0, 120); if (nom) e.dataset.nombre = nom;
+        e.innerHTML = limpia(n.innerHTML, true); if (e.textContent.trim()) a.append(e); continue;
+      }
+      if (n.tagName === 'TABLE') {
+        if (a.nodeName !== 'SECTION') { pasa(n, a); a.append(document.createElement('br')); continue }
+        const filas = [...n.rows].slice(0, 300); if (!filas.length) continue;
+        const tb = document.createElement('table'), cuerpo = document.createElement('tbody'); let cab = null;
+        filas.forEach((r, i) => {
+          const tr = document.createElement('tr');
+          for (const c of [...r.cells].slice(0, 30)) { const e = document.createElement(c.tagName === 'TH' || r.parentElement?.tagName === 'THEAD' ? 'th' : 'td'); pasa(c, e); while (e.lastChild?.nodeName === 'BR') e.lastChild.remove(); tr.append(e) }
+          if (i === 0 && tr.children.length && [...tr.children].every(x => x.tagName === 'TH')) { cab = document.createElement('thead'); cab.append(tr) } else cuerpo.append(tr);
+        });
+        if (cab) tb.append(cab); tb.append(cuerpo); a.append(tb); continue;
+      }
       const t = PERMITE[n.tagName];
       if (t === 'pre') { if (a.nodeName !== 'SECTION') { pasa(n, a); continue } const e = document.createElement('pre'); e.textContent = textoPre(n); if (e.textContent.trim()) a.append(e); continue }
       if (!t || (t === 'p' && a.nodeName !== 'SECTION') ) { pasa(n, a); if (n.tagName === 'DIV' || n.tagName === 'P') a.append(document.createElement('br')); continue }
-      if (t === 'p' && [...n.children].some(c => BLOQUE.has(PERMITE[c.tagName]))) { pasa(n, a); continue }
+      if (t === 'p' && [...n.children].some(c => BLOQUE.has(PERMITE[c.tagName]) || c.tagName === 'TABLE' || (c.tagName === 'DIV' && CAJAS[c.dataset.tipo]))) { pasa(n, a); continue }
       const e = document.createElement(t);
       if (t === 'a') { const u = n.getAttribute('href') || ''; if (!/^(https?:|mailto:)/i.test(u)) { pasa(n, a); continue } e.href = u; e.target = '_blank'; e.rel = 'noopener' }
       pasa(n, e); a.append(e);
@@ -252,7 +290,7 @@ function limpia(html) {
   }
   return fin.innerHTML;
 }
-function plano(html) { const d = new DOMParser().parseFromString((html || '').replace(/<\/(p|li|h2|blockquote)>|<br>/g, ' $&'), 'text/html'); return d.body.textContent.replace(/\s+/g, ' ').trim() }
+function plano(html) { const d = new DOMParser().parseFromString((html || '').replace(/<\/(p|li|h2|blockquote|td|th|pre|div)>|<br>/g, ' $&'), 'text/html'); return d.body.textContent.replace(/\s+/g, ' ').trim() }
 function corta(t, n) { if (t.length <= n) return t; let c = t.slice(0, n); c = c.slice(0, c.lastIndexOf(' ')); if ((c.match(/(?<!\\)\$/g) || []).length % 2) c = c.slice(0, c.lastIndexOf('$')).trimEnd(); return c.replace(/[,.;:]$/, '') + '…' }
 function lector(url) {
   try {
@@ -306,6 +344,99 @@ function trozos(t) {
   return out;
 }
 const conMates = e => { mates(e); return e };
+/* todo lo que se hace al mostrar el texto de una entrada: cajas, embeds, referencias, notas y fórmulas */
+const enriquece = e => { cajas(e); incrusta(e); referencias(e); notas(e); mates(e); return e };
+const textos = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('pre,code,.formula,.caja-tit') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), r = []; while (w.nextNode()) r.push(w.currentNode); return r };
+const enFormula = (t, i) => (t.slice(0, i).match(/(?<!\\)\$/g) || []).length % 2 === 1;
+/* los enlaces a notas y referencias no tocan la dirección (#/…): solo desplazan la página */
+const salta = (a, destino) => a.addEventListener('click', e => { e.preventDefault(); destino.scrollIntoView({ behavior: 'smooth', block: 'center' }); destino.focus({ preventScroll: true }); destino.classList.add('resalta'); setTimeout(() => destino.classList.remove('resalta'), 1600) });
+function cajas(el) {
+  const num = { thm: 0, definition: 0, example: 0 }, grupo = t => ['theorem', 'lemma', 'proposition', 'corollary'].includes(t) ? 'thm' : t;
+  for (const c of el.querySelectorAll('.caja')) {
+    const t = c.dataset.tipo, g = grupo(t), n = g in num ? ++num[g] : 0;
+    const tit = h('span', { class: 'caja-tit' }, CAJAS[t] + (n ? ' ' + n : ''), c.dataset.nombre ? ' (' + c.dataset.nombre + ')' : '', '. ');
+    const primero = c.firstElementChild;
+    if (primero && primero.nodeName === 'P') primero.prepend(tit); else c.prepend(h('p', {}, tit));
+  }
+}
+/* Desmos, GeoGebra y Shiny: un enlace solo en su línea se convierte en la aplicación. Un número detrás cambia la altura: «https://… 700» */
+function incrustable(url) {
+  try {
+    const u = new URL(url.trim()), H = u.hostname.replace(/^www\./, ''); let m;
+    if (u.protocol !== 'https:') return null;
+    if (H === 'desmos.com' && (m = u.pathname.match(/^\/(calculator|3d|geometry)(?:\/(\w+))?\/?$/))) return { de: 'Desmos', src: `https://www.desmos.com/${m[1]}${m[2] ? '/' + m[2] : ''}?embed`, alto: 460 };
+    if (H === 'geogebra.org' && (m = u.pathname.match(/^\/(?:m|classic|calculator|graphing|geometry|3d|material\/show\/id)\/(\w+)\/?$/))) return { de: 'GeoGebra', gg: m[1], alto: 520 };
+    if (/\.shinyapps\.io$/.test(H) || /\.share\.connect\.posit\.cloud$/.test(H) || H === 'shinylive.io') return { de: 'Shiny', src: u.href, alto: 640 };
+  } catch { }
+  return null;
+}
+const lineaEmbed = t => { const m = (t || '').replace(/\u00a0/g, ' ').trim().match(/^(https:\/\/\S+)(?:\s+(\d{3,4}))?$/); const i = m && incrustable(m[1]); if (!i) return null; const alto = m[2] ? Math.min(1400, Math.max(200, +m[2])) : i.alto; return { ...i, url: m[1], alto, src: i.gg ? `https://www.geogebra.org/material/iframe/id/${i.gg}/width/800/height/${alto}/border/ffffff/smb/false/stb/false/stbh/false/ai/false/asb/false/sri/true/rc/false/ld/false/sdz/true/ctl/false/sfsb/true` : i.src } };
+function incrusta(el) {
+  for (const p of el.querySelectorAll(':scope > p, .caja > p')) {
+    if (p.querySelector(':not(a):not(br)')) continue;
+    const i = lineaEmbed(p.textContent); if (!i) continue;
+    p.replaceWith(h('figure', { class: 'embed' }, h('iframe', { src: i.src, title: i.de, loading: 'lazy', allow: 'fullscreen; clipboard-write', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', style: `height:${i.alto}px` }), h('figcaption', {}, h('a', { href: i.url, target: '_blank', rel: 'noopener' }, 'Open in ' + i.de))));
+  }
+}
+/* referencias: un subtítulo «References» seguido de una lista cuyos elementos empiezan por [clave]; en el texto, [@clave] o [@a; @b] */
+function referencias(el) {
+  const mapa = new Map(); let n = 0;
+  const quitaPrefijo = (e, k) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); while (k > 0 && w.nextNode()) { const tn = w.currentNode, q = Math.min(k, tn.data.length); tn.data = tn.data.slice(q); k -= q } };
+  for (const hh of el.querySelectorAll(':scope > h2')) {
+    if (!/^(references|bibliography|referencias|bibliograf[ií]a)$/i.test(hh.textContent.trim())) continue;
+    const l = hh.nextElementSibling; if (!l || !/^(UL|OL)$/.test(l.nodeName)) continue;
+    const ol = h('ol', { class: 'refs' });
+    for (const li of [...l.children]) {
+      const nuevo = h('li', { id: 'ref-' + ++n, tabindex: '-1', 'data-n': n }); nuevo.append(...li.childNodes);
+      const m = nuevo.textContent.match(/^\s*\[([\w:.\-]+)\]\s*/); if (m) { quitaPrefijo(nuevo, m[0].length); mapa.set(m[1].toLowerCase(), { n: +nuevo.dataset.n, li: nuevo }) }
+      ol.append(nuevo);
+    }
+    l.replaceWith(ol);
+  }
+  for (const tn of textos(el)) {
+    const t = tn.data; if (!t.includes('[@')) continue;
+    const re = /\[(@[\w:.\-]+(?:\s*[;,]\s*@[\w:.\-]+)*)\]/g, frag = document.createDocumentFragment(); let m, desde = 0, cambio = false;
+    while ((m = re.exec(t))) {
+      if (enFormula(t, m.index)) continue;
+      const sp = h('span', { class: 'cita' }, '[');
+      m[1].split(/[;,]/).map(x => x.trim().slice(1).toLowerCase()).forEach((k, i) => { if (i) sp.append(', '); const r = mapa.get(k); if (r) { const a = h('a', { href: '#ref-' + r.n }, String(r.n)); salta(a, r.li); sp.append(a) } else sp.append(h('span', { class: 'mal', title: 'There is no reference with the key ' + k }, '?' + k)) });
+      sp.append(']'); frag.append(t.slice(desde, m.index), sp); desde = m.index + m[0].length; cambio = true;
+    }
+    if (cambio) { frag.append(t.slice(desde)); tn.replaceWith(frag) }
+  }
+}
+/* notas al pie: ^[texto de la nota] en cualquier parte del texto; se numeran y se listan al final */
+let idNotas = 0;
+function notas(el) {
+  const pre = 'nota' + ++idNotas + '-', items = [];
+  for (const tn of textos(el)) {
+    const t = tn.data; if (!t.includes('^[')) continue;
+    const frag = document.createDocumentFragment(); let desde = 0, i = -1, cambio = false;
+    while ((i = t.indexOf('^[', i + 1)) !== -1) {
+      if (enFormula(t, i)) continue;
+      let d = 0, j = i + 1; for (; j < t.length; j++) { if (t[j] === '[') d++; else if (t[j] === ']' && !--d) break }
+      if (j >= t.length) break;
+      const txt = t.slice(i + 2, j).trim(); if (!txt) continue;
+      const k = items.length + 1, ref = h('a', { href: '#' + pre + k, id: pre + 'r' + k, class: 'nota-ref', 'aria-label': 'Note ' + k }, String(k));
+      frag.append(t.slice(desde, i), h('sup', {}, ref)); items.push({ k, txt, ref }); desde = j + 1; i = j; cambio = true;
+    }
+    if (cambio) { frag.append(t.slice(desde)); tn.replaceWith(frag) }
+  }
+  if (!items.length) return;
+  el.append(h('section', { class: 'notas', 'aria-label': 'Notes' }, h('h2', {}, 'Notes'), h('ol', {}, items.map(x => {
+    const vuelta = h('a', { href: '#' + x.ref.id, class: 'nota-vuelta', 'aria-label': 'Back to the text' }, '↩'), li = h('li', { id: pre + x.k, tabindex: '-1' }, x.txt, ' ', vuelta);
+    salta(x.ref, li); salta(vuelta, x.ref); return li;
+  }))));
+}
+/* para los extractos de la portada: sin notas, citas ni enlaces de embeds */
+function sinMarcas(t) {
+  let r = '', i = 0;
+  while (i < t.length) {
+    if (t.startsWith('^[', i)) { let d = 0, j = i + 1; for (; j < t.length; j++) { if (t[j] === '[') d++; else if (t[j] === ']' && !--d) break } if (j < t.length) { i = j + 1; continue } }
+    r += t[i++];
+  }
+  return r.replace(/\s*\[@[^\]]*\]/g, '').replace(/https:\/\/\S+(\s+\d{3,4})?/g, x => lineaEmbed(x) ? '' : x).replace(/\s+/g, ' ').trim();
+}
 async function mates(raiz) {
   if (!raiz || !/\$|\\\(|\\\[/.test(raiz.textContent)) return;
   let k; try { k = await cargaKatex() } catch { return }
@@ -571,7 +702,7 @@ function grafico(ps, fuera = () => false) {
     h('div', { class: 'eje', 'aria-hidden': 'true' }, meses.map(m => h('span', {}, h(m.getMonth() === hoy.getMonth() && m.getFullYear() === hoy.getFullYear() ? 'b' : 'span', {}, m.toLocaleDateString('en-US', { month: 'short' }).replace('.', '').slice(0, 3))))), res);
 }
 function ficha(p) {
-  const m = (p.media || [])[0], l = p.enlace && lector(p.enlace), t = plano(p.html);
+  const m = (p.media || [])[0], l = p.enlace && lector(p.enlace), t = sinMarcas(plano(p.html));
   let marco = null;
   if (p.tipo === 'video' && (m?.kind === 'vid' || l)) {
     const im = m?.kind === 'vid' ? (m.miniBlob || m.mini ? fuente(m, true) : null) : l.img;
@@ -633,7 +764,7 @@ function vEntrada(id) {
   const medios = [l && incrustado(l, p.enlace), ...(p.media || []).map(m => h('figure', {}, m.kind === 'vid' ? rescata(h('video', { src: fuente(m), controls: true, playsinline: true, preload: 'metadata', poster: (m.miniBlob || m.mini) && fuente(m, true), style: `aspect-ratio:${m.w}/${m.h}`, 'aria-label': m.alt || p.titulo }), m.src) : rescata(h('img', { src: fuente(m), alt: m.alt || '', width: m.w, height: m.h }), m.src), m.alt && h('figcaption', {}, m.alt)))].filter(Boolean);
   const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
   return [cabeza(''), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
-    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t)))), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && conMates(h('div', { class: 'texto', html: limpia(p.html) })),
+    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t)))), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && enriquece(h('div', { class: 'texto', html: limpia(p.html) })),
     h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
 }
 
@@ -658,13 +789,14 @@ async function vEscribir(id) {
   pintaSug();
   const avisoEnl = h('p', { class: 'nota' }, 'Works with YouTube, Vimeo and TikTok.');
   const enl = h('input', { type: 'url', id: 'enl', value: p.enlace || '', placeholder: 'https://www.youtube.com/watch?v=…', oninput: () => { const l = lector(enl.value); avisoEnl.textContent = !enl.value.trim() ? 'Works with YouTube, Vimeo and TikTok.' : l ? `${l.de} video recognized.` : 'I don’t recognize this link. Copy the full address of the video on YouTube, Vimeo or TikTok.'; avisoEnl.className = enl.value.trim() && !l ? 'nota mal' : 'nota'; deduce(); borrador() } });
-  const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rot', 'data-vacio': 'Write here…', html: limpia(p.html), oninput: e => { atajo(e); colita(); if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2,pre')) ed.innerHTML = ''; borrador(); if (!vista.hidden) previa() }, onkeydown: e => teclaPre(e), onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } },
+  const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rot', 'data-vacio': 'Write here…', html: limpia(p.html), oninput: e => { atajo(e); colita(); if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2,pre')) ed.innerHTML = ''; borrador(); if (!vista.hidden) previa() }, onkeydown: e => teclaPre(e), onkeyup: () => estadoTabla(), onmouseup: () => estadoTabla(), onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } },
     onpaste: e => { const f = [...e.clipboardData.files]; e.preventDefault(); if (f.length) return mete(f); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (enPre()) return document.execCommand('insertText', false, t); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => t.includes('\n\n') ? `<p>${x.replace(/\n/g, '<br>')}</p>` : x.replace(/\n/g, '<br>')).join('')) } });
   /* atajos de Markdown mientras se escribe: «## », «> », «- », «1. », «``` » al empezar una línea; **negrita**, *cursiva*, _cursiva_ y `código` al cerrar.
      Dentro de una fórmula ($…$) o de un bloque de código no hacen nada. */
   const enPre = () => { const n = getSelection().anchorNode, el = n && (n.nodeType === 3 ? n.parentElement : n); return el && ed.contains(el) ? el.closest('pre') : null };
   const bloqueDe = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n };
-  const colita = () => { const u = ed.lastElementChild; if (u && u.nodeName === 'PRE') ed.append(h('p', {}, h('br'))) };
+  const colita = () => { const u = ed.lastElementChild; if (u && (u.nodeName === 'PRE' || u.nodeName === 'TABLE' || u.classList.contains('caja'))) ed.append(h('p', {}, h('br'))) };
+  const dentroDe = sel => { const n = getSelection().anchorNode, el = n && (n.nodeType === 3 ? n.parentElement : n); return el && ed.contains(el) ? el.closest(sel) : null };
   const atajo = e => {
     if (e.inputType !== 'insertText' || !e.data) return;
     const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
@@ -699,6 +831,12 @@ async function vEscribir(id) {
   };
   /* en un bloque de código: Tab pone dos espacios y Enter en una línea vacía al final sale del bloque */
   const teclaPre = e => {
+    /* en una tabla, Tab pasa a la celda siguiente (y al final añade una fila) */
+    const celda = !e.isComposing && e.key === 'Tab' && dentroDe('td,th');
+    if (celda) { e.preventDefault(); const todas = [...celda.closest('table').querySelectorAll('th,td')], i = todas.indexOf(celda); let sig = todas[i + (e.shiftKey ? -1 : 1)]; if (!sig && !e.shiftKey) { opTabla('fila', celda.closest('table').rows[celda.closest('table').rows.length - 1].cells[0]); sig = celda.closest('table').rows[celda.closest('table').rows.length - 1].cells[0] } if (sig) { getSelection().selectAllChildren(sig); getSelection().collapseToEnd() } return }
+    /* en una caja, Enter en el último párrafo vacío sale de la caja */
+    const caja = !enPre() && e.key === 'Enter' && !e.shiftKey && !e.isComposing && dentroDe('.caja');
+    if (caja) { const s = getSelection(); let b = s.anchorNode; while (b && b.parentNode !== caja) b = b.parentNode; if (b && b === caja.lastChild && !b.textContent.trim() && caja.childNodes.length > 1) { e.preventDefault(); if (b.nodeType === 3) b = h('p', {}, h('br')); else if (!b.firstChild) b.append(h('br')); caja.after(b); s.collapse(b, 0); borrador(); return } }
     const pre = enPre(); if (!pre) return;
     if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); return }
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -719,9 +857,61 @@ async function vEscribir(id) {
   /* vista previa con las fórmulas dibujadas */
   const vista = h('div', { class: 'texto vista', hidden: true, 'aria-live': 'polite' });
   let tPrevia;
-  const previa = () => { clearTimeout(tPrevia); tPrevia = setTimeout(() => { vista.innerHTML = limpia(ed.innerHTML) || '<p>…</p>'; mates(vista) }, 250) };
+  const previa = () => { clearTimeout(tPrevia); tPrevia = setTimeout(() => { vista.innerHTML = limpia(ed.innerHTML) || '<p>…</p>'; enriquece(vista) }, 250) };
   const botonPrevia = h('button', { type: 'button', class: 'enlace', onclick: () => { vista.hidden = !vista.hidden; botonPrevia.textContent = vista.hidden ? 'Preview' : 'Hide preview'; if (!vista.hidden) previa() } }, 'Preview');
   const enlaceTxt = h('div', { hidden: true, class: 'acciones', style: 'margin-top:0' });
+  /* cajas de teorema: envuelven los párrafos seleccionados */
+  const cajaTxt = h('div', { hidden: true, class: 'acciones', style: 'margin-top:0' });
+  const pideCaja = () => {
+    const s = getSelection(); const r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
+    if (!r) { di('Put the cursor in the paragraph you want to put in a box.', true); return } di('');
+    const actual = dentroDe('.caja');
+    const tipo = h('select', { 'aria-label': 'Kind of box' }, Object.entries(CAJAS).map(([k, v]) => h('option', { value: k, selected: (actual?.dataset.tipo || 'theorem') === k }, v)));
+    const nom = h('input', { type: 'text', placeholder: 'Name (optional), e.g. Central limit theorem', 'aria-label': 'Name of the box', value: actual?.dataset.nombre || '', maxlength: 120, style: 'flex:1 1 14rem;width:auto' });
+    const pon = () => {
+      let c = actual;
+      if (!c) {
+        const bloque = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n };
+        let ini = bloque(r.startContainer), fin = bloque(r.endContainer);
+        if (!ini) { ini = fin = h('p', {}, h('br')); ed.append(ini) }
+        const grupo = []; for (let n = ini; n; n = n.nextSibling) { grupo.push(n); if (n === fin) break }
+        if (grupo.some(n => n.nodeType === 1 && (n.classList.contains('caja')))) { di('A box can’t go inside another box.', true); return }
+        c = h('div', { class: 'caja' }); ini.before(c);
+        let suelto = null;
+        for (const n of grupo) { if (n.nodeType === 3 || (n.nodeType === 1 && !BLOQUE.has(n.nodeName.toLowerCase()) && n.nodeName !== 'P')) { if (!suelto) c.append(suelto = h('p')); suelto.append(n) } else { suelto = null; c.append(n) } }
+      }
+      c.dataset.tipo = tipo.value; if (nom.value.trim()) c.dataset.nombre = nom.value.trim(); else delete c.dataset.nombre;
+      cajaTxt.hidden = true; colita(); ed.focus(); const g = getSelection(); g.selectAllChildren(c.lastChild || c); g.collapseToEnd(); borrador(); if (!vista.hidden) previa();
+    };
+    const quita = () => { actual.replaceWith(...actual.childNodes); cajaTxt.hidden = true; borrador(); if (!vista.hidden) previa() };
+    cajaTxt.replaceChildren(tipo, nom, h('button', { type: 'button', class: 'boton', onclick: pon }, actual ? 'Update box' : 'Put in a box'), actual && h('button', { type: 'button', class: 'enlace peligro', onclick: quita }, 'Remove box'), h('button', { type: 'button', class: 'enlace', onclick: () => { cajaTxt.hidden = true } }, 'Cancel'));
+    cajaTxt.hidden = false; tipo.focus();
+  };
+  /* tablas: se insertan con 2 columnas y 3 filas; con el cursor dentro aparecen botones para filas y columnas */
+  const celdaVacia = tag => h(tag, {}, h('br'));
+  const ponTabla = () => {
+    ed.focus();
+    const t = h('table', {}, h('thead', {}, h('tr', {}, celdaVacia('th'), celdaVacia('th'))), h('tbody', {}, [0, 1].map(() => h('tr', {}, celdaVacia('td'), celdaVacia('td')))));
+    const s = getSelection(); let b = s.rangeCount && ed.contains(s.anchorNode) ? s.anchorNode : null; while (b && b.parentNode !== ed) b = b.parentNode;
+    if (b && b.nodeType === 1 && (b.classList.contains('caja') || b.nodeName === 'TABLE')) b = null;
+    if (b) { if (!b.textContent.trim() && b.nodeName === 'P') b.replaceWith(t); else b.after(t) } else ed.append(t);
+    if (!t.nextSibling) t.after(h('p', {}, h('br')));
+    s.selectAllChildren(t.querySelector('th')); s.collapseToStart(); estadoTabla(); borrador();
+  };
+  let celdaActual = null;
+  const opTabla = (op, c = celdaActual) => {
+    if (!c || !ed.contains(c)) return;
+    const t = c.closest('table'), fila = c.parentElement, i = c.cellIndex;
+    if (op === 'fila') fila.after(h('tr', {}, [...fila.cells].map(() => celdaVacia('td'))));
+    if (op === 'columna') for (const r of t.rows) r.cells[Math.min(i, r.cells.length - 1)].after(celdaVacia(r.parentElement.nodeName === 'THEAD' ? 'th' : 'td'));
+    if (op === 'quitaFila') { if (t.rows.length > 1) fila.remove(); else t.remove() }
+    if (op === 'quitaColumna') { if (fila.cells.length > 1) for (const r of [...t.rows]) r.cells[i]?.remove(); else t.remove() }
+    if (op === 'quitaTabla') t.remove();
+    celdaActual = null; estadoTabla(); borrador(); if (!vista.hidden) previa();
+  };
+  const bt = (txt, op) => h('button', { type: 'button', class: 'enlace', onmousedown: e => e.preventDefault(), onclick: () => opTabla(op) }, txt);
+  const tablaBar = h('div', { hidden: true, class: 'acciones barra-tabla', role: 'toolbar', 'aria-label': 'Table' }, h('span', { class: 'nota' }, 'Table:'), bt('+ Row', 'fila'), bt('+ Column', 'columna'), bt('Delete row', 'quitaFila'), bt('Delete column', 'quitaColumna'), bt('Delete table', 'quitaTabla'));
+  const estadoTabla = () => { const c = dentroDe('td,th'); if (c) celdaActual = c; tablaBar.hidden = !c };
   let rango = null;
   const fmt = (t, cmd, val, ayuda) => h('button', { type: 'button', 'aria-label': ayuda, title: ayuda, onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); if (cmd === 'formatBlock' && document.queryCommandValue('formatBlock').toLowerCase() === val) val2('p'); else document.execCommand(cmd, false, val && `<${val}>`); colita(); borrador() } }, t);
   const val2 = v => document.execCommand('formatBlock', false, `<${v}>`);
@@ -761,8 +951,15 @@ async function vEscribir(id) {
     h('div', { class: 'campo' }, h('label', { for: 'etq' }, 'Tags'), etq, h('p', { class: 'nota' }, 'Separate them with commas. Up to 10.'), sug),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Photos and videos'), adj, suelta),
     h('div', { class: 'campo' }, h('label', { for: 'enl' }, 'Or a video link'), enl, avisoEnl),
-    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), fmt(h('code', {}, 'Code'), 'formatBlock', 'pre', 'Code block'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link')), enlaceTxt, ed,
-      h('p', { class: 'nota' }, 'Math: ', h('code', {}, '$x^2$'), ' inline, ', h('code', {}, '$$\\sum_i x_i$$'), ' on its own line. Markdown: ', h('code', {}, '**bold**'), ' ', h('code', {}, '*italic*'), ' ', h('code', {}, '`code`'), ', and at the start of a line ', h('code', {}, '## '), ' ', h('code', {}, '- '), ' ', h('code', {}, '1. '), ' ', h('code', {}, '> '), ' ', h('code', {}, '``` '), '. ', botonPrevia), vista),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), fmt(h('code', {}, 'Code'), 'formatBlock', 'pre', 'Code block'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link'), h('button', { type: 'button', title: 'Theorem, definition, proof…', onmousedown: e => e.preventDefault(), onclick: pideCaja }, 'Box'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: ponTabla }, 'Table')), enlaceTxt, cajaTxt, tablaBar, ed,
+      h('div', { class: 'acciones', style: 'margin-top:.4rem' }, botonPrevia), h('details', { class: 'ayuda' }, h('summary', {}, 'Writing help'), h('ul', {},
+        h('li', {}, h('b', {}, 'Math: '), h('code', {}, '$x^2$'), ' inline, ', h('code', {}, '$$\\sum_i x_i$$'), ' on its own line.'),
+        h('li', {}, h('b', {}, 'Markdown: '), h('code', {}, '**bold**'), ' ', h('code', {}, '*italic*'), ' ', h('code', {}, '`code`'), ', and at the start of a line ', h('code', {}, '## '), ' ', h('code', {}, '- '), ' ', h('code', {}, '1. '), ' ', h('code', {}, '> '), ' ', h('code', {}, '``` '), '.'),
+        h('li', {}, h('b', {}, 'Boxes: '), 'put the cursor in a paragraph (or select several) and press Box. Theorems, lemmas, propositions and corollaries share their numbering; Enter on an empty last line leaves the box.'),
+        h('li', {}, h('b', {}, 'Tables: '), 'press Table. Tab moves to the next cell. You can also paste a table from Excel or Google Sheets.'),
+        h('li', {}, h('b', {}, 'Notes: '), h('code', {}, '^[text of the note]'), ' anywhere; they are numbered and listed at the end.'),
+        h('li', {}, h('b', {}, 'References: '), 'a heading called ', h('code', {}, 'References'), ' followed by a list whose items start with a key, like ', h('code', {}, '[casella] Casella & Berger, Statistical Inference.'), ' Cite it in the text with ', h('code', {}, '[@casella]'), ' or ', h('code', {}, '[@casella; @ross]'), '.'),
+        h('li', {}, h('b', {}, 'Embeds: '), 'paste a Desmos, GeoGebra or Shiny link on its own line. Add a number after it to change the height: ', h('code', {}, 'https://www.desmos.com/calculator/abc123 700'), '.'))), vista),
     h('div', { class: 'campo' }, h('label', { for: 'fecha' }, 'Date'), fecha),
     h('div', { class: 'acciones' }, pub, !antes && h('button', { type: 'button', class: 'enlace', onclick: async () => { hecho = true; clearTimeout(tmr); await db.del(kb); pinta() } }, 'Clear and start over'), antes && h('a', { href: '#/e/' + p.id }, 'Cancel')), estado);
   pintaAdj();
@@ -788,7 +985,7 @@ function vAbout() {
   const html = E.cfg.about ? limpia(E.cfg.about) : '';
   return [cabeza('about'), h('main', { class: 'ancho' }, h('article', { class: 'entrada' },
     h('header', {}, h('h1', { tabindex: '-1' }, 'About me')),
-    html ? conMates(h('div', { class: 'texto', html })) : h('div', { class: 'texto' }, h('p', {}, 'Coming soon.'), duena() && h('p', {}, h('a', { href: '#/ajustes' }, 'Write it in Settings'))))), pieWeb()];
+    html ? enriquece(h('div', { class: 'texto', html })) : h('div', { class: 'texto' }, h('p', {}, 'Coming soon.'), duena() && h('p', {}, h('a', { href: '#/ajustes' }, 'Write it in Settings'))))), pieWeb()];
 }
 function vAjustes() {
   const n = h('input', { type: 'text', id: 'n', value: E.cfg.nombre, maxlength: 40 }), f = h('textarea', { id: 'f', rows: 3, maxlength: 220 }); f.value = E.cfg.frase;
