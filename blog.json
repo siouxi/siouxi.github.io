@@ -10,6 +10,20 @@
  },
  "posts": [
   {
+   "id": "my9m00jkxm6",
+   "tipo": "opinion",
+   "titulo": "Test: boxes, tables, references and embeds",
+   "html": "<p>This is a <strong>test post</strong> for boxes, tables, notes, references and embeds. I'll delete it soon.^[Yes, this is a footnote. Click the arrow to go back.]</p><h2>Boxes</h2><div class=\"caja\" data-tipo=\"definition\" data-nombre=\"Convergence in probability\"><p>A sequence $X_n$ converges in probability to $X$, written $X_n \\xrightarrow{p} X$, if for every $\\varepsilon &gt; 0$</p><p>$$\\lim_{n\\to\\infty} P\\left(|X_n - X| &gt; \\varepsilon\\right) = 0.$$</p></div><div class=\"caja\" data-tipo=\"lemma\" data-nombre=\"Chebyshev\"><p>If $\\operatorname{Var}(X) = \\sigma^2 &lt; \\infty$, then $P(|X - \\mu| \\ge k) \\le \\sigma^2/k^2$ for every $k &gt; 0$.</p></div><div class=\"caja\" data-tipo=\"theorem\" data-nombre=\"Weak law of large numbers\"><p>Let $X_1, X_2, \\dots$ be iid with mean $\\mu$ and finite variance $\\sigma^2$. Then $\\bar X_n \\xrightarrow{p} \\mu$.</p></div><div class=\"caja\" data-tipo=\"proof\"><p>By Chebyshev's inequality applied to $\\bar X_n$, whose variance is $\\sigma^2/n$,</p><p>$$P(|\\bar X_n - \\mu| \\ge \\varepsilon) \\le \\frac{\\sigma^2}{n\\varepsilon^2} \\longrightarrow 0.$$</p></div><div class=\"caja\" data-tipo=\"remark\"><p>The finite variance hypothesis can be dropped: Khinchin's version only needs $\\mathbb{E}|X_1| &lt; \\infty$ [@durrett].</p></div><div class=\"caja\" data-tipo=\"example\"><p>If $X_i \\sim \\text{Bernoulli}(p)$, the proportion of successes $\\bar X_n$ converges to $p$.^[This is why polls work, more or less.]</p></div><h2>Tables</h2><p>A simulation of $\\bar X_n$ with $X_i \\sim \\text{Bernoulli}(0.5)$:</p><table><thead><tr><th>$n$</th><th>$\\bar X_n$</th><th>$|\\bar X_n - 0.5|$</th></tr></thead><tbody><tr><td>10</td><td>0.6</td><td>0.1</td></tr><tr><td>100</td><td>0.47</td><td>0.03</td></tr><tr><td>1,000</td><td>0.507</td><td>0.007</td></tr><tr><td>10,000</td><td>0.4996</td><td>0.0004</td></tr></tbody></table><h2>Citations</h2><p>The classic textbook is [@casella], and a more probabilistic one is [@durrett]. For both at once: [@casella; @ross].</p><h2>Embeds</h2><p>Desmos (with a custom height of 380 px):</p><p>https://www.desmos.com/calculator 380</p><p>GeoGebra:</p><p>https://www.geogebra.org/m/a4ve9cxg</p><p>A Shiny app (it may take a few seconds to wake up):</p><p>https://gallery.shinyapps.io/050-kmeans-example/</p><h2>References</h2><ul><li>[casella] Casella, G. &amp; Berger, R. L. <em>Statistical Inference</em>, 2nd ed. Duxbury, 2002.</li><li>[durrett] Durrett, R. <em>Probability: Theory and Examples</em>, 5th ed. Cambridge University Press, 2019.</li><li>[ross] Ross, S. <em>A First Course in Probability</em>, 9th ed. Pearson, 2014.</li></ul>",
+   "fecha": "2026-12-29",
+   "creado": "2026-12-30T04:02:37.376Z",
+   "enlace": "",
+   "tags": [
+    "test",
+    "probability"
+   ],
+   "media": []
+  },
+  {
    "id": "my3imgswccf",
    "tipo": "foto",
    "titulo": "Confidence: A Stochastic Process",
@@ -39,5 +53,5 @@
    "media": []
   }
  ],
- "rev": 1798594659111
+ "rev": 1798603357376
 }
