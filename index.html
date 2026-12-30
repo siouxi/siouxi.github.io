@@ -74,8 +74,10 @@ main{flex:1}
 
 /* una entrada */
 .cabeza{padding-block:1.3rem;display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-.cabeza nav{display:flex;gap:1.4rem}
-.sobre{margin-top:1rem;font-weight:600}.sobre a{text-underline-offset:.25em}
+.menu{border-bottom:1px solid var(--linea)}
+.menu .ancho{display:flex;justify-content:flex-end;align-items:center;gap:1.8rem;min-height:56px;font-weight:600}
+.menu a{text-decoration:none;padding:.35rem 0}
+.menu a:hover,.menu a[aria-current]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}
 .cabeza .marca{font-weight:900;font-size:1.9rem;letter-spacing:-.05em;text-decoration:none;line-height:1}
 .entrada{padding-block:clamp(1rem,4vw,3rem) 4rem}
 .entrada header,.entrada .texto,.entrada .pie{width:min(42rem,100%);margin-inline:auto}
@@ -531,7 +533,7 @@ function barra(donde) {
       : [h('span', { class: 'aviso' }, 'Test copy: only you can see it'), h('a', { class: 'poner', href: '#/publicar' }, 'Put it online')]));
 }
 const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, h('span', {}, E.cfg.nombre + ', ' + new Date().getFullYear()), SITIO && !token && h('a', { href: '#/entrar' }, 'Log in to write')));
-const cabeza = () => h('div', { class: 'ancho cabeza' }, h('a', { class: 'marca', href: '#/' }, E.cfg.nombre), h('nav', { 'aria-label': 'Blog' }, h('a', { href: '#/about' }, 'About'), h('a', { href: '#/' }, 'All posts')));
+const cabeza = donde => h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, h('a', { href: '#/', 'aria-current': donde === 'home' && 'page' }, 'Home'), h('a', { href: '#/about', 'aria-current': donde === 'about' && 'page' }, 'About')));
 const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'));
 
 function grafico(ps, filtro) {
@@ -569,8 +571,8 @@ function vHome(ruta) {
   const filtro = FILTROS[ruta], ps = visibles(), van = filtro ? ps.filter(p => p.tipo === filtro) : ps;
   const cu = t => ps.filter(p => p.tipo === t).length;
   const lf = (r, t, txt, n) => h('a', { href: '#/' + r, 'aria-current': (FILTROS[r] || undefined) === filtro && 'page' }, t && icono(t), txt, h('span', {}, n));
-  return [
-    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase), h('p', { class: 'sobre' }, h('a', { href: '#/about' }, 'About me →'))), grafico(ps, filtro)),
+  return [cabeza('home'),
+    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase)), grafico(ps, filtro)),
     h('main', { class: 'ancho' },
       h('nav', { class: 'filtros', 'aria-label': 'Filter posts' }, lf('', null, 'All', ps.length), lf('fotos', 'foto', 'Photos', cu('foto')), lf('videos', 'video', 'Videos', cu('video')), lf('opiniones', 'opinion', 'Opinions', cu('opinion'))),
       van.length ? [muro(van), van.length > cuantas && h('button', { class: 'boton mas', onclick: () => { cuantas += 24; pinta(true) } }, 'See more')]
@@ -585,11 +587,11 @@ function incrustado(l, url) {
 }
 function vEntrada(id) {
   const ps = visibles(), i = ps.findIndex(p => p.id === id), p = ps[i];
-  if (!p) return [cabeza(), h('main', { class: 'ancho vacio' }, h('h1', { tabindex: '-1' }, 'This post isn’t here'), h('p', { style: 'margin-top:1rem' }, E.error || 'It may have been deleted. ', h('a', { href: '#/' }, 'See all posts')))];
+  if (!p) return [cabeza(''), h('main', { class: 'ancho vacio' }, h('h1', { tabindex: '-1' }, 'This post isn’t here'), h('p', { style: 'margin-top:1rem' }, E.error || 'It may have been deleted. ', h('a', { href: '#/' }, 'See all posts')))];
   const l = p.enlace && lector(p.enlace), sig = ps[i - 1], ant = ps[i + 1];
   const medios = [l && incrustado(l, p.enlace), ...(p.media || []).map(m => h('figure', {}, m.kind === 'vid' ? rescata(h('video', { src: fuente(m), controls: true, playsinline: true, preload: 'metadata', poster: (m.miniBlob || m.mini) && fuente(m, true), style: `aspect-ratio:${m.w}/${m.h}`, 'aria-label': m.alt || p.titulo }), m.src) : rescata(h('img', { src: fuente(m), alt: m.alt || '', width: m.w, height: m.h }), m.src), m.alt && h('figcaption', {}, m.alt)))].filter(Boolean);
   const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
-  return [cabeza(), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
+  return [cabeza(''), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
     h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo)), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && conMates(h('div', { class: 'texto', html: limpia(p.html) })),
     h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
 }
@@ -738,7 +740,7 @@ function vEntradas() {
 /* página «About me»: su texto se escribe en Ajustes y se guarda en blog.json (cfg.about) */
 function vAbout() {
   const html = E.cfg.about ? limpia(E.cfg.about) : '';
-  return [cabeza(), h('main', { class: 'ancho' }, h('article', { class: 'entrada' },
+  return [cabeza('about'), h('main', { class: 'ancho' }, h('article', { class: 'entrada' },
     h('header', {}, h('h1', { tabindex: '-1' }, 'About me')),
     html ? conMates(h('div', { class: 'texto', html })) : h('div', { class: 'texto' }, h('p', {}, 'Coming soon.'), duena() && h('p', {}, h('a', { href: '#/ajustes' }, 'Write it in Settings'))))), pieWeb()];
 }
@@ -756,7 +758,7 @@ function vAjustes() {
 const campoClave = () => h('input', { type: 'password', id: 'clave', name: 'password', autocomplete: 'current-password', spellcheck: 'false', placeholder: 'ghp_…' });
 function vEntrar() {
   const c = campoClave(), est = h('p', { class: 'estado', role: 'status' }), bt = h('button', { class: 'boton' }, 'Log in');
-  return [cabeza(), h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Log in to write'), h('form', { onsubmit: async e => { e.preventDefault(); bt.disabled = true; est.className = 'estado'; est.textContent = 'Checking…'; try { const k = c.value.trim(); if (!k) throw new Error('Paste your token.'); const r = await gh(`/repos/${SITIO.owner}/${SITIO.repo}`, { clave: k }); if (!r.permissions?.push) throw new Error('That token doesn’t belong to the owner of this blog.'); token = k; ls.set('clave', k); await carga(); location.hash = '#/escribir' } catch (er) { est.className = 'estado mal'; est.textContent = er.message; bt.disabled = false } } },
+  return [cabeza(''), h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Log in to write'), h('form', { onsubmit: async e => { e.preventDefault(); bt.disabled = true; est.className = 'estado'; est.textContent = 'Checking…'; try { const k = c.value.trim(); if (!k) throw new Error('Paste your token.'); const r = await gh(`/repos/${SITIO.owner}/${SITIO.repo}`, { clave: k }); if (!r.permissions?.push) throw new Error('That token doesn’t belong to the owner of this blog.'); token = k; ls.set('clave', k); await carga(); location.hash = '#/escribir' } catch (er) { est.className = 'estado mal'; est.textContent = er.message; bt.disabled = false } } },
     h('input', { type: 'text', name: 'username', autocomplete: 'username', value: SITIO.owner, hidden: true }), h('div', { class: 'campo' }, h('label', { for: 'clave' }, 'Your GitHub token'), c, h('p', { class: 'nota' }, 'It stays saved in this browser. Don’t use it on shared computers.')), h('div', { class: 'acciones' }, bt, h('a', { href: CLAVE_URL, target: '_blank', rel: 'noopener' }, 'Create a new token')), est)), pieWeb()];
 }
 function vPublicar() {
