@@ -93,6 +93,12 @@ main{flex:1}
 .texto blockquote{font-size:1.35em;line-height:1.4;font-style:italic;padding-left:1.4rem;text-indent:-.45em}
 .texto blockquote::before{content:"“"}.texto blockquote::after{content:"”"}
 .texto ul,.texto ol{padding-left:1.4em}.texto li+li{margin-top:.3em}
+.texto pre,.texto code,.nota code{font:400 .86em/1.55 ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
+.texto pre{background:var(--tinta);color:#E8F0F6;padding:1rem 1.2rem;border-radius:4px;overflow-x:auto;white-space:pre;tab-size:2}
+.texto code,.nota code{background:#C7DBE7;padding:.08em .32em;border-radius:3px}
+.texto pre code{background:none;padding:0}
+.formula.aparte{display:block;overflow-x:auto;overflow-y:hidden;padding:.1em 0}.formula.aparte .katex-display{margin:.6em 0}
+.vista{margin-top:1rem;padding:1.2rem 1.4rem;background:var(--papel);border:1px dashed var(--linea)}
 .pie{border-top:1px solid var(--linea);margin-top:3rem;padding-top:1.1rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 2rem}
 .pie nav{display:grid;gap:.5rem}
 footer.web{border-top:1px solid var(--linea);color:var(--suave);font-size:.92rem}
@@ -203,15 +209,18 @@ const db = {
   async del(k) { this.mem.delete(k); try { await this.op('readwrite', s => s.delete(k)) } catch { } }
 };
 /* deja solo el formato que ofrece el editor */
-const PERMITE = { P: 'p', DIV: 'p', BR: 'br', B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', A: 'a', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', H1: 'h2', H2: 'h2', H3: 'h2', H4: 'h2' };
-const BLOQUE = new Set(['p', 'blockquote', 'ul', 'ol', 'h2']);
+const PERMITE = { P: 'p', DIV: 'p', BR: 'br', B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', A: 'a', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', H1: 'h2', H2: 'h2', H3: 'h2', H4: 'h2', PRE: 'pre', CODE: 'code' };
+const BLOQUE = new Set(['p', 'blockquote', 'ul', 'ol', 'h2', 'pre']);
+/* el texto de un bloque de código, con sus saltos de línea */
+const textoPre = n => { const c = n.cloneNode(true); c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); c.querySelectorAll('div,p').forEach(d => d.prepend('\n')); return c.textContent.replace(/\u200B/g, '').replace(/^\n+|\s+$/g, '') };
 function limpia(html) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');
   const pasa = (de, a) => {
     for (const n of de.childNodes) {
-      if (n.nodeType === 3) { a.append(n.data); continue }
+      if (n.nodeType === 3) { a.append(n.data.replace(/\u200B/g, '')); continue }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|MATH|TITLE|HEAD)$/i.test(n.tagName)) continue;
       const t = PERMITE[n.tagName];
+      if (t === 'pre') { if (a.nodeName !== 'SECTION') { pasa(n, a); continue } const e = document.createElement('pre'); e.textContent = textoPre(n); if (e.textContent.trim()) a.append(e); continue }
       if (!t || (t === 'p' && a.nodeName !== 'SECTION') ) { pasa(n, a); if (n.tagName === 'DIV' || n.tagName === 'P') a.append(document.createElement('br')); continue }
       if (t === 'p' && [...n.children].some(c => BLOQUE.has(PERMITE[c.tagName]))) { pasa(n, a); continue }
       const e = document.createElement(t);
@@ -233,7 +242,7 @@ function limpia(html) {
   return fin.innerHTML;
 }
 function plano(html) { const d = new DOMParser().parseFromString((html || '').replace(/<\/(p|li|h2|blockquote)>|<br>/g, ' $&'), 'text/html'); return d.body.textContent.replace(/\s+/g, ' ').trim() }
-function corta(t, n) { if (t.length <= n) return t; const c = t.slice(0, n); return c.slice(0, c.lastIndexOf(' ')).replace(/[,.;:]$/, '') + '…' }
+function corta(t, n) { if (t.length <= n) return t; let c = t.slice(0, n); c = c.slice(0, c.lastIndexOf(' ')); if ((c.match(/(?<!\\)\$/g) || []).length % 2) c = c.slice(0, c.lastIndexOf('$')).trimEnd(); return c.replace(/[,.;:]$/, '') + '…' }
 function lector(url) {
   try {
     const u = new URL(url.trim()), H = u.hostname.replace(/^(www|m)\./, ''); let m;
@@ -244,6 +253,73 @@ function lector(url) {
     if (/(^|\.)tiktok\.com$/.test(H) && (m = u.pathname.match(/video\/(\d+)/))) return { de: 'TikTok', src: `https://www.tiktok.com/embed/v2/${m[1]}`, alto: true };
   } catch { }
   return null;
+}
+
+/* ---------- fórmulas: KaTeX desde jsDelivr ----------
+   Versión fija y comprobada con SRI: si el archivo del CDN cambiara un solo byte, el navegador no lo ejecuta.
+   Solo se descarga en las páginas que tienen fórmulas. Si no carga, se ve el LaTeX tal cual. */
+const KATEX = { v: '0.19.5', js: 'sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ', css: 'sha384-9GzVtz4FSYOG8n9HRH1gKdqz3HKoconrchcSsIFEFrxHs6l/Gv6TANvhSjjwRaTT' };
+let katexP = null;
+function cargaKatex() {
+  return katexP ||= new Promise((ok, no) => {
+    const base = `https://cdn.jsdelivr.net/npm/katex@${KATEX.v}/dist/`;
+    document.head.append(h('link', { rel: 'stylesheet', href: base + 'katex.min.css', integrity: KATEX.css, crossorigin: 'anonymous' }));
+    const s = h('script', { src: base + 'katex.min.js', integrity: KATEX.js, crossorigin: 'anonymous' });
+    s.onload = () => window.katex ? ok(window.katex) : no(); s.onerror = () => { katexP = null; no() };
+    document.head.append(s);
+  });
+}
+/* parte un texto en trozos de texto y fórmulas: $…$ y \(…\) en línea, $$…$$ y \[…\] aparte. \$ es un dólar normal.
+   Como en Pandoc, «$» abre solo si no le sigue un espacio y cierra solo si no le precede un espacio ni le sigue una cifra: «$5 y $10» no es una fórmula. */
+function trozos(t) {
+  const out = []; let i = 0, txt = '';
+  while (i < t.length) {
+    if (t[i] === '\\' && t[i + 1] === '$') { txt += '$'; i += 2; continue }
+    let abre = null, cierra = '', bloque = false;
+    if (t.startsWith('$$', i)) { abre = '$$'; cierra = '$$'; bloque = true }
+    else if (t.startsWith('\\[', i)) { abre = '\\['; cierra = '\\]'; bloque = true }
+    else if (t.startsWith('\\(', i)) { abre = '\\('; cierra = '\\)' }
+    else if (t[i] === '$' && t[i + 1] && !/\s/.test(t[i + 1])) { abre = '$'; cierra = '$' }
+    if (abre) {
+      let j = i + abre.length, fin = -1;
+      while ((j = t.indexOf(cierra, j)) !== -1) {
+        if (cierra[0] === '$' && t[j - 1] === '\\') { j++; continue }
+        if (abre === '$' && (/\s/.test(t[j - 1]) || /\d/.test(t[j + 1] || '') || t[j + 1] === '$' || t[j - 1] === '$')) { j++; continue }
+        fin = j; break;
+      }
+      if (fin > i + abre.length) { if (txt) out.push(txt); txt = ''; out.push({ tex: t.slice(i + abre.length, fin), bloque }); i = fin + cierra.length; continue }
+    }
+    txt += t[i]; i++;
+  }
+  if (txt) out.push(txt);
+  return out;
+}
+const conMates = e => { mates(e); return e };
+async function mates(raiz) {
+  if (!raiz || !/\$|\\\(|\\\[/.test(raiz.textContent)) return;
+  let k; try { k = await cargaKatex() } catch { return }
+  const recorre = el => {
+    let run = [];
+    const vacia = () => {
+      if (!run.length) return;
+      const t = run.map(n => n.nodeType === 3 ? n.data : '\n').join(''), ps = trozos(t);
+      if (ps.some(x => typeof x !== 'string') || /\\\$/.test(t)) {
+        const frag = document.createDocumentFragment();
+        for (const x of ps) {
+          if (typeof x === 'string') x.split('\n').forEach((l, i) => { if (i) frag.append(document.createElement('br')); if (l) frag.append(l) });
+          else { const sp = h('span', { class: 'formula' + (x.bloque ? ' aparte' : '') }); try { k.render(x.tex.trim(), sp, { displayMode: x.bloque, throwOnError: false }) } catch { sp.textContent = x.tex } frag.append(sp) }
+        }
+        run[0].before(frag); run.forEach(n => n.remove());
+      }
+      run = [];
+    };
+    for (const n of [...el.childNodes]) {
+      if (n.nodeType === 3 || n.nodeName === 'BR') run.push(n);
+      else { vacia(); if (n.nodeType === 1 && !/^(PRE|CODE)$/.test(n.nodeName) && !n.classList.contains('formula')) recorre(n) }
+    }
+    vacia();
+  };
+  recorre(raiz);
 }
 
 /* ---------- datos ---------- */
@@ -476,7 +552,7 @@ function ficha(p) {
     marco = h('div', { class: 'marco' }, im ? rescata(h('img', { src: im, alt: '', loading: 'lazy', width: l ? 16 : m.w, height: l ? 9 : m.h, style: `aspect-ratio:${l ? '16/9' : m.w + '/' + m.h};object-fit:cover` }), m?.mini) : h('div', { class: 'sinposter' }), h('span', { class: 'play' }, icono('video')));
   } else if (m?.kind === 'img') marco = h('div', { class: 'marco' }, rescata(h('img', { src: fuente(m, true), alt: m.alt || '', width: m.w, height: m.h, loading: 'lazy' }), m.mini || m.src));
   const otras = (p.media || []).filter(x => x.kind === 'img').length;
-  const e = h('article', { class: 'ficha ' + p.tipo }, marco, dato(p), h('h2', {}, h('a', { href: '#/e/' + p.id }, p.titulo)), t && h('p', { class: 'extracto' }, corta(t, p.tipo === 'opinion' ? 280 : 170)), otras > 1 && h('p', { class: 'nota' }, otras + ' photos'));
+  const e = h('article', { class: 'ficha ' + p.tipo }, marco, dato(p), h('h2', {}, h('a', { href: '#/e/' + p.id }, p.titulo)), t && conMates(h('p', { class: 'extracto' }, corta(t, p.tipo === 'opinion' ? 280 : 170))), otras > 1 && h('p', { class: 'nota' }, otras + ' photos'));
   e.peso = (marco ? (m && !l ? m.h / m.w : 9 / 16) : 0) + .3 + Math.min(t.length, p.tipo === 'opinion' ? 280 : 170) / 420 + (p.tipo === 'opinion' ? .15 : 0);
   return e;
 }
@@ -512,7 +588,7 @@ function vEntrada(id) {
   const medios = [l && incrustado(l, p.enlace), ...(p.media || []).map(m => h('figure', {}, m.kind === 'vid' ? rescata(h('video', { src: fuente(m), controls: true, playsinline: true, preload: 'metadata', poster: (m.miniBlob || m.mini) && fuente(m, true), style: `aspect-ratio:${m.w}/${m.h}`, 'aria-label': m.alt || p.titulo }), m.src) : rescata(h('img', { src: fuente(m), alt: m.alt || '', width: m.w, height: m.h }), m.src), m.alt && h('figcaption', {}, m.alt)))].filter(Boolean);
   const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
   return [cabeza(), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
-    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo)), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && h('div', { class: 'texto', html: limpia(p.html) }),
+    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo)), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && conMates(h('div', { class: 'texto', html: limpia(p.html) })),
     h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
 }
 
@@ -533,11 +609,72 @@ async function vEscribir(id) {
   const fecha = h('input', { type: 'date', id: 'fecha', value: p.fecha, onchange: borrador });
   const avisoEnl = h('p', { class: 'nota' }, 'Works with YouTube, Vimeo and TikTok.');
   const enl = h('input', { type: 'url', id: 'enl', value: p.enlace || '', placeholder: 'https://www.youtube.com/watch?v=…', oninput: () => { const l = lector(enl.value); avisoEnl.textContent = !enl.value.trim() ? 'Works with YouTube, Vimeo and TikTok.' : l ? `${l.de} video recognized.` : 'I don’t recognize this link. Copy the full address of the video on YouTube, Vimeo or TikTok.'; avisoEnl.className = enl.value.trim() && !l ? 'nota mal' : 'nota'; deduce(); borrador() } });
-  const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rot', 'data-vacio': 'Write here…', html: limpia(p.html), oninput: () => { if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2')) ed.innerHTML = ''; borrador() }, onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } },
-    onpaste: e => { const f = [...e.clipboardData.files]; e.preventDefault(); if (f.length) return mete(f); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => t.includes('\n\n') ? `<p>${x.replace(/\n/g, '<br>')}</p>` : x.replace(/\n/g, '<br>')).join('')) } });
+  const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rot', 'data-vacio': 'Write here…', html: limpia(p.html), oninput: e => { atajo(e); colita(); if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2,pre')) ed.innerHTML = ''; borrador(); if (!vista.hidden) previa() }, onkeydown: e => teclaPre(e), onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } },
+    onpaste: e => { const f = [...e.clipboardData.files]; e.preventDefault(); if (f.length) return mete(f); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (enPre()) return document.execCommand('insertText', false, t); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => t.includes('\n\n') ? `<p>${x.replace(/\n/g, '<br>')}</p>` : x.replace(/\n/g, '<br>')).join('')) } });
+  /* atajos de Markdown mientras se escribe: «## », «> », «- », «1. », «``` » al empezar una línea; **negrita**, *cursiva*, _cursiva_ y `código` al cerrar.
+     Dentro de una fórmula ($…$) o de un bloque de código no hacen nada. */
+  const enPre = () => { const n = getSelection().anchorNode, el = n && (n.nodeType === 3 ? n.parentElement : n); return el && ed.contains(el) ? el.closest('pre') : null };
+  const bloqueDe = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n };
+  const colita = () => { const u = ed.lastElementChild; if (u && u.nodeName === 'PRE') ed.append(h('p', {}, h('br'))) };
+  const atajo = e => {
+    if (e.inputType !== 'insertText' || !e.data) return;
+    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
+    const nodo = s.anchorNode, off = s.anchorOffset;
+    if (!nodo || nodo.nodeType !== 3 || !ed.contains(nodo) || nodo.parentElement.closest('pre,code')) return;
+    const bl = bloqueDe(nodo); if (!bl) return;
+    const r = document.createRange(); r.setStart(bl, 0); r.setEnd(nodo, off);
+    const previo = r.toString();
+    if (e.data === ' ' && (bl === nodo || /^(P|DIV)$/.test(bl.nodeName))) {
+      const m = previo.match(/^(#{1,3}|>|[-*]|1[.)]|```)[\s\u00a0]$/);
+      if (m) {
+        r.deleteContents();
+        const k = m[1], lista = k === '-' || k === '*' || k[0] === '1';
+        const dentro = h(lista ? 'li' : k[0] === '#' ? 'h2' : k === '>' ? 'blockquote' : 'pre'), nuevo = lista ? h(k[0] === '1' ? 'ol' : 'ul', {}, dentro) : dentro;
+        if (k === '```') dentro.textContent = bl.textContent.replace(/\u200B/g, '');
+        else if (bl.nodeType === 3) { if (bl.data) dentro.append(bl.data) } else dentro.append(...bl.childNodes);
+        if (!dentro.textContent) dentro.replaceChildren(h('br'));
+        bl.replaceWith(nuevo); s.collapse(dentro, 0); colita();
+        return;
+      }
+    }
+    if (!'*_`'.includes(e.data) || (previo.match(/(?<!\\)\$/g) || []).length % 2) return;
+    const antes = nodo.data.slice(0, off); let m, tag, d = 1;
+    if (e.data === '`' && (m = antes.match(/`([^`]+)`$/))) tag = 'code';
+    else if (e.data === '*' && (m = antes.match(/\*\*([^*]+)\*\*$/))) { tag = 'strong'; d = 2 }
+    else if (e.data === '*' && (m = antes.match(/(?:^|[^*])\*([^*\s](?:[^*]*[^*\s])?)\*$/))) tag = 'em';
+    else if (e.data === '_' && (m = antes.match(/(?:^|[^\w])_([^_\s](?:[^_]*[^_\s])?)_$/))) tag = 'em';
+    if (!tag) return;
+    const q = document.createRange(); q.setStart(nodo, off - m[1].length - 2 * d); q.setEnd(nodo, off); q.deleteContents();
+    const el = document.createElement(tag); el.textContent = m[1]; q.insertNode(el);
+    const zw = document.createTextNode('\u200B'); el.after(zw); s.collapse(zw, 1);
+  };
+  /* en un bloque de código: Tab pone dos espacios y Enter en una línea vacía al final sale del bloque */
+  const teclaPre = e => {
+    const pre = enPre(); if (!pre) return;
+    if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); return }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    const s = getSelection(), a = document.createRange(), z = document.createRange();
+    a.selectNodeContents(pre); a.setEnd(s.anchorNode, s.anchorOffset);
+    z.selectNodeContents(pre); z.setStart(s.anchorNode, s.anchorOffset);
+    const txt = f => { const d = h('pre', {}, f); d.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return d.textContent.replace(/\u200B/g, '') };
+    const antes = txt(a.cloneContents()), despues = txt(z.cloneContents());
+    if (!despues.trim() && /\n$/.test(antes)) {
+      pre.textContent = antes.replace(/\n+$/, '');
+      let sig = pre.nextElementSibling;
+      if (!sig || sig.nodeName !== 'P' || sig.textContent.trim()) { sig = h('p', {}, h('br')); pre.after(sig) }
+      s.collapse(sig, 0);
+    } else { document.execCommand('insertText', false, '\n'); if (!despues) pre.append('\n') }   // un salto de línea de más al final, para que se vea la línea nueva
+    borrador();
+  };
+  /* vista previa con las fórmulas dibujadas */
+  const vista = h('div', { class: 'texto vista', hidden: true, 'aria-live': 'polite' });
+  let tPrevia;
+  const previa = () => { clearTimeout(tPrevia); tPrevia = setTimeout(() => { vista.innerHTML = limpia(ed.innerHTML) || '<p>…</p>'; mates(vista) }, 250) };
+  const botonPrevia = h('button', { type: 'button', class: 'enlace', onclick: () => { vista.hidden = !vista.hidden; botonPrevia.textContent = vista.hidden ? 'Preview' : 'Hide preview'; if (!vista.hidden) previa() } }, 'Preview');
   const enlaceTxt = h('div', { hidden: true, class: 'acciones', style: 'margin-top:0' });
   let rango = null;
-  const fmt = (t, cmd, val, ayuda) => h('button', { type: 'button', 'aria-label': ayuda, title: ayuda, onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); if (cmd === 'formatBlock' && document.queryCommandValue('formatBlock').toLowerCase() === val) val2('p'); else document.execCommand(cmd, false, val && `<${val}>`); borrador() } }, t);
+  const fmt = (t, cmd, val, ayuda) => h('button', { type: 'button', 'aria-label': ayuda, title: ayuda, onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); if (cmd === 'formatBlock' && document.queryCommandValue('formatBlock').toLowerCase() === val) val2('p'); else document.execCommand(cmd, false, val && `<${val}>`); colita(); borrador() } }, t);
   const val2 = v => document.execCommand('formatBlock', false, `<${v}>`);
   const pideEnlace = () => {
     const s = getSelection(); rango = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
@@ -574,7 +711,8 @@ async function vEscribir(id) {
     h('div', { class: 'campo' }, h('label', { for: 'tit' }, 'Title'), tit),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Photos and videos'), adj, suelta),
     h('div', { class: 'campo' }, h('label', { for: 'enl' }, 'Or a video link'), enl, avisoEnl),
-    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link')), enlaceTxt, ed),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), fmt(h('code', {}, 'Code'), 'formatBlock', 'pre', 'Code block'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link')), enlaceTxt, ed,
+      h('p', { class: 'nota' }, 'Math: ', h('code', {}, '$x^2$'), ' inline, ', h('code', {}, '$$\\sum_i x_i$$'), ' on its own line. Markdown: ', h('code', {}, '**bold**'), ' ', h('code', {}, '*italic*'), ' ', h('code', {}, '`code`'), ', and at the start of a line ', h('code', {}, '## '), ' ', h('code', {}, '- '), ' ', h('code', {}, '1. '), ' ', h('code', {}, '> '), ' ', h('code', {}, '``` '), '. ', botonPrevia), vista),
     h('div', { class: 'campo' }, h('label', { for: 'fecha' }, 'Date'), fecha),
     h('div', { class: 'acciones' }, pub, !antes && h('button', { type: 'button', class: 'enlace', onclick: async () => { hecho = true; clearTimeout(tmr); await db.del(kb); pinta() } }, 'Clear and start over'), antes && h('a', { href: '#/e/' + p.id }, 'Cancel')), estado);
   pintaAdj();
