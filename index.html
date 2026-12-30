@@ -342,6 +342,24 @@ function empaqueta(p) {
   }) };
   delete q.ejemplo; return { q, archivos };
 }
+/* fotos y vídeos a Cloudinary (subida sin firmar): en blog.json queda la URL completa y GitHub no guarda la media */
+const nube = () => { const c = E.cfg.cloudinary; return c && c.cloud && c.preset ? c : null };
+async function aNube(c, blob, nombre) {
+  const f = new FormData(); f.append('file', blob, nombre); f.append('upload_preset', c.preset); f.append('folder', 'blog');
+  let r; try { r = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(c.cloud)}/${blob.type.startsWith('video/') ? 'video' : 'image'}/upload`, { method: 'POST', body: f }) } catch { throw new Fallo('No hay conexión con Cloudinary. Comprueba tu internet.', 0) }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.secure_url) throw new Fallo(`Cloudinary no ha aceptado «${nombre}»${d.error?.message ? ': ' + d.error.message : ''}. Revisa el «cloud name» y el «upload preset» en Ajustes.`, r.status);
+  return d.secure_url;
+}
+async function subeNube(p, di) {
+  const c = nube(); if (!c) return;
+  const pend = (p.media || []).filter(m => m.blob), total = pend.reduce((n, m) => n + 1 + (m.miniBlob ? 1 : 0), 0); let i = 0;
+  const sube = (b, nombre) => { di(`Subiendo archivo ${++i} de ${total}…`); return aNube(c, b, nombre) };
+  for (const m of pend) {
+    m.src = await sube(m.blob, `${p.id}-${m.id}`); delete m.blob; delete m.mini;
+    if (m.miniBlob) { m.mini = await sube(m.miniBlob, `${p.id}-${m.id}-m`); delete m.miniBlob }
+  }
+}
 const rutas = p => (p?.media || []).flatMap(m => [m.src, m.mini]).filter(s => s && s.startsWith('media/'));
 const escH = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /* la página publicada: este mismo archivo, sin los ejemplos y con el repositorio apuntado */
@@ -352,6 +370,7 @@ function documento(cfg, s) {
 
 async function guarda(p, antes, di) {
   if (!SITIO) { E.posts = ordena([p, ...E.posts.filter(x => x.id !== p.id)]); await db.set('posts', E.posts); return null }
+  await subeNube(p, di);
   const { q, archivos } = empaqueta(p), sigue = new Set(rutas(q));
   const d = await cambia(SITIO, 'Publica: ' + p.titulo, archivos, rutas(antes).filter(r => !sigue.has(r)), b => ({ ...b, posts: ordena([q, ...b.posts.filter(x => x.id !== q.id)]) }), di);
   aplica(d); return d.rev;
@@ -578,9 +597,12 @@ function vEntradas() {
 }
 function vAjustes() {
   const n = h('input', { type: 'text', id: 'n', value: E.cfg.nombre, maxlength: 40 }), f = h('textarea', { id: 'f', rows: 3, maxlength: 220 }); f.value = E.cfg.frase;
+  const cn = h('input', { type: 'text', id: 'cn', value: E.cfg.cloudinary?.cloud || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' }), cp = h('input', { type: 'text', id: 'cp', value: E.cfg.cloudinary?.preset || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' });
   const est = h('p', { class: 'estado', role: 'status' }), bt = h('button', { class: 'boton' }, 'Guardar');
-  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Ajustes'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'El blog necesita un nombre.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Guardando…'; try { await guardaCfg({ nombre: n.value.trim(), frase: f.value.trim() }); est.textContent = 'Guardado' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
-    h('div', { class: 'campo' }, h('label', { for: 'n' }, 'Nombre del blog'), n), h('div', { class: 'campo' }, h('label', { for: 'f' }, 'Frase de presentación'), f), h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); location.hash = '#/' } }, 'Cerrar sesión en este dispositivo')), est))];
+  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Ajustes'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'El blog necesita un nombre.'; return } if (!cn.value.trim() !== !cp.value.trim()) { est.className = 'estado mal'; est.textContent = 'Para Cloudinary hacen falta los dos datos, o ninguno.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Guardando…'; try { const cfg = { nombre: n.value.trim(), frase: f.value.trim() }; if (cn.value.trim()) cfg.cloudinary = { cloud: cn.value.trim(), preset: cp.value.trim() }; await guardaCfg(cfg); est.textContent = 'Guardado' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
+    h('div', { class: 'campo' }, h('label', { for: 'n' }, 'Nombre del blog'), n), h('div', { class: 'campo' }, h('label', { for: 'f' }, 'Frase de presentación'), f),
+    SITIO && [h('div', { class: 'campo' }, h('label', { for: 'cn' }, 'Cloudinary: cloud name'), cn), h('div', { class: 'campo' }, h('label', { for: 'cp' }, 'Cloudinary: upload preset (sin firmar)'), cp, h('p', { class: 'nota' }, 'Con estos dos datos, las fotos y vídeos nuevos se guardan en Cloudinary y no en GitHub. Vacíos, se guardan en GitHub como antes.'))],
+    h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); location.hash = '#/' } }, 'Cerrar sesión en este dispositivo')), est))];
 }
 const campoClave = () => h('input', { type: 'password', id: 'clave', name: 'password', autocomplete: 'current-password', spellcheck: 'false', placeholder: 'ghp_…' });
 function vEntrar() {

@@ -2,7 +2,11 @@
  "app": "blog-helena",
  "cfg": {
   "nombre": "Lena",
-  "frase": "I study Statistics. Here I post photos, videos, and my opinions btw."
+  "frase": "I study Statistics. Here I post photos, videos, and my opinions btw.",
+  "cloudinary": {
+   "cloud": "n1thgzeu",
+   "preset": "bloghelena"
+  }
  },
  "posts": [
   {
@@ -19,8 +23,8 @@
      "w": 1125,
      "h": 2000,
      "alt": "Stochastic Analysis by Liliana Blanco Castañeda and Myriam Muñoz",
-     "src": "media/my3imgswccf-my3ipkeb8wh.jpg",
-     "mini": "media/my3imgswccf-my3ipkeb8wh-m.jpg"
+     "src": "https://res.cloudinary.com/n1thgzeu/image/upload/v1798592280/blog/nx90bg5g17uuznd8lmzc.jpg",
+     "mini": "https://res.cloudinary.com/n1thgzeu/image/upload/v1798592281/blog/z76oebkzb2rwy28wye2l.jpg"
     }
    ]
   },
