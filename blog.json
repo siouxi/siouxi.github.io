@@ -16,6 +16,32 @@
  },
  "posts": [
   {
+   "id": "my9oco0gtz4",
+   "tipo": "opinion",
+   "titulo": "the unexpected side quest: biostatistics and AI",
+   "html": "<p>Recently, I've had the opportunity to start working on a project that truly fills my soul. I can't share too many details because that evil NDA won't let me, and neither will my own ethics.</p><p>What I can say with absolute certainty is how happy I am to be entering the field I've always wanted to be part of: <strong>healthcare</strong>, of course, working in statistics (there are very few things I love more than mathematics &lt;3).</p><p>I hope to put everything I know into practice while continuing to learn along the way. <strong>I'll be sharing whatever I learn</strong>, as well as insights from the research papers I read, whenever I come across something I find particularly useful.</p>",
+   "fecha": "2026-12-30",
+   "creado": "2026-12-30T05:17:22.449Z",
+   "enlace": "",
+   "tags": [
+    "biostatistics",
+    "health",
+    "research",
+    "personal"
+   ],
+   "serie": "Slice of life",
+   "media": [
+    {
+     "kind": "img",
+     "w": 2000,
+     "h": 1050,
+     "alt": "unfortunately, i have a career now",
+     "src": "https://res.cloudinary.com/n1thgzeu/image/upload/v1798607841/blog/lwrwtsq5r5wqiozxad0p.jpg",
+     "mini": "https://res.cloudinary.com/n1thgzeu/image/upload/v1798607843/blog/ww9b8ylx2v0itoayvuwz.jpg"
+    }
+   ]
+  },
+  {
    "id": "my3imgswccf",
    "tipo": "foto",
    "titulo": "Confidence: A Stochastic Process",
@@ -45,5 +71,5 @@
    "media": []
   }
  ],
- "rev": 1798605643472
+ "rev": 1798607855892
 }
