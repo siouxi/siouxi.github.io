@@ -60,6 +60,17 @@ main{flex:1}
 .etiquetas{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin-top:1rem;font-weight:600}.etiquetas a{color:var(--suave);text-decoration:none}.etiquetas a:hover{color:var(--tinta);text-decoration:underline}
 .oculta{background:var(--tinta);color:#fff;border-radius:3px;padding:.05em .45em;font-size:.82em;font-weight:600}
 .casilla{display:flex;gap:.6rem;align-items:center;font-weight:700;cursor:pointer}.casilla input{width:1.15rem;height:1.15rem;accent-color:var(--tinta)}
+.enserie{font-style:italic}
+.serie{margin-top:1.4rem;border:1px solid var(--linea);border-left:4px solid var(--tinta);border-radius:4px;padding:.9rem 1.1rem;font-size:.95rem}
+.serie p{margin:0}.serie ol{margin:.5rem 0 0;padding-left:1.4rem}.serie li{margin:.15rem 0}.serie li .oculta{margin-left:.4rem}
+.serie-nav{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:.6rem!important;font-weight:600}.serie-nav a:only-child:last-child{margin-left:auto}
+.seriep{width:min(42rem,100% - clamp(2rem,6vw,5rem));padding-block:clamp(1.5rem,4vw,3rem) 5rem}.seriep>h1{font-size:clamp(2.1rem,5vw,3.2rem);margin-bottom:1.2rem}
+.seriep section{border-top:1px solid var(--linea);padding:1.2rem 0}.seriep h2{font:800 1.4rem/1.2 var(--g)}.seriep h2 a{text-decoration:none}.seriep h2 a:hover{text-decoration:underline}
+.partes{padding-left:1.5rem;margin-top:.6rem}.partes li{margin:.35rem 0}.partes time{color:var(--suave);font-size:.9em;margin-left:.3rem}.partes .oculta{margin-left:.4rem}.migas{margin-bottom:1rem}
+.comentarios{width:min(42rem,100%);margin:3rem auto 0}.comentarios h2{font:800 1.4rem/1.2 var(--g);margin-bottom:1rem}
+.herrs{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.4rem}.herr{font:inherit;font-size:.88rem;border:1px solid var(--linea);background:#fff;border-radius:4px;padding:.2rem .6rem;cursor:pointer}.herr:hover{border-color:var(--tinta)}
+.pasos{padding-left:1.3rem;margin-top:.5rem}.pasos li{margin:.2rem 0}
+@media print{.barra,.menu,footer.web,.no-imp,.estado{display:none!important}body{background:#fff}.entrada.cv{padding:0}}
 .muro{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:clamp(1.2rem,2.4vw,2.2rem);align-items:start;padding-bottom:4rem}
 .columna{display:grid;gap:clamp(1.8rem,3vw,2.8rem);min-width:0}
 .ficha{position:relative;min-width:0}
@@ -592,6 +603,63 @@ function documento(cfg, s) {
   return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${T}</title><meta name="description" content="${D}"><meta property="og:title" content="${T}"><meta property="og:description" content="${D}"><meta property="og:type" content="website"><meta name="theme-color" content="#DDEBF3"><link rel="icon" href="${$('link[rel=icon]').getAttribute('href')}"><style id="estilo">${$('#estilo').textContent}</style></head><body><div id="raiz"></div><noscript>This blog needs JavaScript.</noscript><${f} type="application/json" id="sitio">${JSON.stringify({ owner: s.owner, repo: s.repo })}</${f}><${f} type="application/json" id="ejemplos">[]</${f}><${f} id="app">${$('#app').textContent}</${f}></body></html>\n`;
 }
 
+/* ---------- comentarios: giscus guarda cada conversación en las Discussions del repositorio del blog ---------- */
+function comentarios(p) {
+  const g = E.cfg.giscus; if (!SITIO || !g || p.oculto || p.ejemplo) return null;
+  const sc = document.createElement('script');
+  const at = { src: 'https://giscus.app/client.js', 'data-repo': g.repo, 'data-repo-id': g.repoId, 'data-category': g.category, 'data-category-id': g.categoryId, 'data-mapping': 'specific', 'data-term': p.id, 'data-strict': '0', 'data-reactions-enabled': '1', 'data-emit-metadata': '0', 'data-input-position': 'bottom', 'data-theme': 'light', 'data-lang': 'en', 'data-loading': 'lazy', crossorigin: 'anonymous' };
+  for (const k in at) sc.setAttribute(k, at[k]); sc.async = true;
+  return h('section', { class: 'comentarios', 'aria-labelledby': 'tcom' }, h('h2', { id: 'tcom' }, 'Comments'), sc);
+}
+async function activaComentarios(di) {
+  const { owner, repo } = SITIO, R = `/repos/${owner}/${repo}`;
+  di('Turning on Discussions in your repository…');
+  const r = await gh(R, { method: 'PATCH', body: { has_discussions: true } });
+  di('Reading the discussion categories…');
+  let cats = [], id = '';
+  for (let i = 0; i < 5 && !cats.length; i++) {
+    if (i) await espera(1500);
+    const q = await gh('/graphql', { method: 'POST', body: { query: 'query($o:String!,$n:String!){repository(owner:$o,name:$n){id discussionCategories(first:25){nodes{id name}}}}', variables: { o: owner, n: repo } } });
+    if (q.errors) throw new Error('GitHub said: ' + q.errors.map(e => e.message).join('; '));
+    id = q.data.repository.id; cats = q.data.repository.discussionCategories.nodes;
+  }
+  const c = cats.find(x => x.name === 'Announcements') || cats.find(x => x.name === 'General') || cats[0];
+  if (!c) throw new Error('GitHub hasn’t created the discussion categories yet. Try again in a minute.');
+  return { repo: r?.full_name || `${owner}/${repo}`, repoId: id, category: c.name, categoryId: c.id };
+}
+
+/* ---------- vista previa al compartir ----------
+   WhatsApp, X, Telegram… no ejecutan JavaScript: leen las etiquetas og: del HTML. Por eso cada post público tiene
+   además una página fija p/<id>.html con su título, resumen y foto, que manda a quien la abre al post de verdad. */
+const pagina = id => `p/${id}.html`;
+const urlPost = p => SITIO ? urlWeb(SITIO.owner, SITIO.repo) + pagina(p.id) : location.href;
+function imagenPost(p, base) {
+  const m = (p.media || []).find(x => x.kind === 'img') || (p.media || []).find(x => x.kind === 'vid');
+  if (!m) return '';
+  let u = m.kind === 'img' ? m.src : m.mini || m.src;
+  if (!u) return '';
+  if (/^https:\/\/res\.cloudinary\.com\//.test(u)) {
+    if (u.includes('/image/upload/')) u = u.replace('/image/upload/', '/image/upload/c_fill,g_auto,w_1200,h_630,q_auto,f_jpg/');
+    else if (u.includes('/video/upload/')) u = u.replace('/video/upload/', '/video/upload/so_0,c_fill,w_1200,h_630,q_auto/').replace(/\.[a-z0-9]+$/i, '.jpg');
+    return u;
+  }
+  return /^https?:/.test(u) ? u : /^media\//.test(u) ? base + u : '';
+}
+function paginaPost(p, cfg, s) {
+  const f = 'scr' + 'ipt', base = urlWeb(s.owner, s.repo), dest = `../#/e/${p.id}`, img = imagenPost(p, base);
+  let d = plano(p.html || '') || cfg.frase || ''; if (d.length > 200) d = d.slice(0, 197).replace(/\s+\S*$/, '') + '…';
+  const T = escH(p.titulo), D = escH(d), N = escH(cfg.nombre);
+  return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
+    + `<title>${T} · ${N}</title><meta name="description" content="${D}"><link rel="canonical" href="${escH(base + pagina(p.id))}">`
+    + `<meta property="og:type" content="article"><meta property="og:site_name" content="${N}"><meta property="og:title" content="${T}"><meta property="og:description" content="${D}"><meta property="og:url" content="${escH(base + pagina(p.id))}">`
+    + (p.fecha ? `<meta property="article:published_time" content="${escH(p.fecha)}">` : '')
+    + (img ? `<meta property="og:image" content="${escH(img)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escH(img)}">` : `<meta name="twitter:card" content="summary">`)
+    + `<meta name="twitter:title" content="${T}"><meta name="twitter:description" content="${D}">`
+    + `<meta http-equiv="refresh" content="0; url=${escH(dest)}"><${f}>location.replace(${JSON.stringify(dest)})</${f}></head>`
+    + `<body style="font-family:system-ui,sans-serif;padding:2rem"><p><a href="${escH(dest)}">Read “${T}”</a></p></body></html>\n`;
+}
+const paginas = (ps, cfg) => ps.filter(x => !x.oculto && !x.ejemplo).map(x => ({ path: pagina(x.id), texto: paginaPost(x, cfg, SITIO) }));
+
 /* ---------- posts ocultos ----------
    Se guardan en otro repositorio de la dueña, PRIVADO (blog-private, archivo private.json): solo se leen con su clave.
    Ocultar o mostrar un post lo mueve de un repositorio al otro. */
@@ -625,10 +693,10 @@ async function guarda(p, antes, di) {
   const { q, archivos } = empaqueta(p), sigue = new Set(rutas(q)); delete q.oculto;
   if (p.oculto) {
     await cambiaPriv('Save: ' + p.titulo, ps => ordena([q, ...ps.filter(x => x.id !== q.id)]), di);
-    if (antes && !antes.oculto) aplica(await cambia(SITIO, 'Hide: ' + antes.titulo, [], [], b => ({ ...b, posts: b.posts.filter(x => x.id !== q.id) }), di));
+    if (antes && !antes.oculto) aplica(await cambia(SITIO, 'Hide: ' + antes.titulo, [], [pagina(q.id)], b => ({ ...b, posts: b.posts.filter(x => x.id !== q.id) }), di));
     return 'oculto';
   }
-  const d = await cambia(SITIO, 'Publish: ' + p.titulo, archivos, rutas(antes).filter(r => !sigue.has(r)), b => ({ ...b, posts: ordena([q, ...b.posts.filter(x => x.id !== q.id)]) }), di);
+  const d = await cambia(SITIO, 'Publish: ' + p.titulo, [...archivos, { path: pagina(q.id), texto: paginaPost(q, E.cfg, SITIO) }], rutas(antes).filter(r => !sigue.has(r)), b => ({ ...b, posts: ordena([q, ...b.posts.filter(x => x.id !== q.id)]) }), di);
   aplica(d);
   if (antes?.oculto) await cambiaPriv('Unhide: ' + p.titulo, ps => ps.filter(x => x.id !== q.id), di);
   return d.rev;
@@ -636,11 +704,11 @@ async function guarda(p, antes, di) {
 async function borra(p) {
   if (!SITIO) { E.posts = E.posts.filter(x => x.id !== p.id); await db.set('posts', E.posts); return }
   if (p.oculto) return cambiaPriv('Delete: ' + p.titulo, ps => ps.filter(x => x.id !== p.id));
-  aplica(await cambia(SITIO, 'Delete: ' + p.titulo, [], rutas(p), b => ({ ...b, posts: b.posts.filter(x => x.id !== p.id) })));
+  aplica(await cambia(SITIO, 'Delete: ' + p.titulo, [], [...rutas(p), pagina(p.id)], b => ({ ...b, posts: b.posts.filter(x => x.id !== p.id) })));
 }
 async function guardaCfg(cfg) {
   if (!SITIO) { E.cfg = cfg; await db.set('cfg', cfg); return }
-  aplica(await cambia(SITIO, 'Update settings', [{ path: 'index.html', texto: documento(cfg, SITIO) }], [], b => ({ ...b, cfg })));
+  aplica(await cambia(SITIO, 'Update settings', [{ path: 'index.html', texto: documento(cfg, SITIO) }, ...paginas(E.posts, cfg)], [], b => ({ ...b, cfg })));
 }
 
 /* primera vez: crea el repositorio, sube todo y activa la web */
@@ -712,8 +780,17 @@ function barra(donde) {
       : [h('span', { class: 'aviso' }, 'Test copy: only you can see it'), h('a', { class: 'poner', href: '#/publicar' }, 'Put it online')]));
 }
 const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, h('span', {}, E.cfg.nombre + ', ' + new Date().getFullYear()), SITIO && !token && h('a', { href: '#/entrar' }, 'Log in to write')));
-const cabeza = donde => h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, h('a', { href: '#/', 'aria-current': donde === 'home' && 'page' }, 'Home'), h('a', { href: '#/about', 'aria-current': donde === 'about' && 'page' }, 'About')));
-const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'), p.oculto && h('span', { class: 'oculta', title: 'Only you can see this post' }, 'Hidden'));
+const cabeza = donde => { const it = (u, k, t) => h('a', { href: u, 'aria-current': donde === k && 'page' }, t); return h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, it('#/', 'home', 'Home'), (series().length > 0 || duena()) && it('#/series', 'series', 'Series'), (E.cfg.cv || duena()) && it('#/cv', 'cv', 'CV'), it('#/about', 'about', 'About'))) };
+/* ---------- series: posts con el mismo nombre de serie, en orden de fecha ---------- */
+const limpiaSerie = t => (t || '').replace(/\//g, '-').replace(/\s+/g, ' ').trim().slice(0, 80);
+function series(ps = visibles()) {
+  const m = new Map();
+  for (const p of ps) if (p.serie && !p.ejemplo) { if (!m.has(p.serie)) m.set(p.serie, []); m.get(p.serie).push(p) }
+  const orden = (a, b) => a.fecha.localeCompare(b.fecha) || (a.creado || '').localeCompare(b.creado || '');
+  return [...m].map(([nombre, ps]) => ({ nombre, ps: ps.sort(orden) })).sort((a, b) => b.ps.at(-1).fecha.localeCompare(a.ps.at(-1).fecha));
+}
+const enlaceSerie = n => '#/series/' + encodeURIComponent(n);
+const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'), p.serie && h('span', { class: 'enserie' }, 'Series: ' + p.serie), p.oculto && h('span', { class: 'oculta', title: 'Only you can see this post' }, 'Hidden'));
 
 /* ---------- tags y búsqueda ----------
    Cada entrada guarda sus tags en minúsculas (p.tags). La búsqueda y los tags elegidos se mantienen al cambiar de filtro;
@@ -727,7 +804,7 @@ const indice = new WeakMap();
 function coincide(p) {
   if (Q.tags.length && !Q.tags.every(t => tagsDe(p).includes(t))) return false;
   const q = sinAcentos(Q.q).split(/\s+/).filter(Boolean); if (!q.length) return true;
-  if (!indice.has(p)) indice.set(p, sinAcentos([p.titulo, plano(p.html), tagsDe(p).join(' '), ...(p.media || []).map(m => m.alt || '')].join(' ')));
+  if (!indice.has(p)) indice.set(p, sinAcentos([p.titulo, plano(p.html), tagsDe(p).join(' '), p.serie || '', ...(p.media || []).map(m => m.alt || '')].join(' ')));
   return q.every(w => indice.get(p).includes(w));
 }
 function grafico(ps, fuera = () => false) {
@@ -803,10 +880,15 @@ function vEntrada(id) {
   if (!p) return [cabeza(''), h('main', { class: 'ancho vacio' }, h('h1', { tabindex: '-1' }, 'This post isn’t here'), h('p', { style: 'margin-top:1rem' }, E.error || 'It may have been deleted. ', h('a', { href: '#/' }, 'See all posts')))];
   const l = p.enlace && lector(p.enlace), sig = ps[i - 1], ant = ps[i + 1];
   const medios = [l && incrustado(l, p.enlace), ...(p.media || []).map(m => h('figure', {}, m.kind === 'vid' ? rescata(h('video', { src: fuente(m), controls: true, playsinline: true, preload: 'metadata', poster: (m.miniBlob || m.mini) && fuente(m, true), style: `aspect-ratio:${m.w}/${m.h}`, 'aria-label': m.alt || p.titulo }), m.src) : rescata(h('img', { src: fuente(m), alt: m.alt || '', width: m.w, height: m.h }), m.src), m.alt && h('figcaption', {}, m.alt)))].filter(Boolean);
-  const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
+  const ser = p.serie && series().find(x => x.nombre === p.serie), k = ser ? ser.ps.indexOf(p) : -1;
+  const cajaSerie = ser && h('nav', { class: 'serie', 'aria-label': 'Series' },
+    h('p', {}, 'Part ' + (k + 1) + ' of ' + ser.ps.length + ' in the series ', h('a', { href: enlaceSerie(ser.nombre) }, ser.nombre)),
+    h('ol', {}, ser.ps.map(x => h('li', {}, x === p ? h('strong', { 'aria-current': 'page' }, x.titulo) : h('a', { href: '#/e/' + x.id }, x.titulo), x.oculto && h('span', { class: 'oculta' }, 'Hidden')))),
+    (k > 0 || k < ser.ps.length - 1) && h('p', { class: 'serie-nav' }, k > 0 && h('a', { href: '#/e/' + ser.ps[k - 1].id }, '← ' + ser.ps[k - 1].titulo), k < ser.ps.length - 1 && h('a', { href: '#/e/' + ser.ps[k + 1].id }, ser.ps[k + 1].titulo + ' →')));
+  const copia = h('button', { class: 'enlace', onclick: async () => { const u = urlPost(p); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
   return [cabeza(''), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
-    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t)))), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && enriquece(h('div', { class: 'texto', html: limpia(p.html) })),
-    h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && !p.oculto && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
+    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t))), cajaSerie), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && enriquece(h('div', { class: 'texto', html: limpia(p.html) })),
+    h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && !p.oculto && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))), comentarios(p))), pieWeb()];
 }
 
 /* ---------- escribir ---------- */
@@ -818,7 +900,7 @@ async function vEscribir(id) {
   let aMano = !!antes || !!b?.aMano, ocupado = false, tmr, hecho = false;
   const estado = h('p', { class: 'estado', role: 'status' }), adj = h('div', { class: 'adjuntos' });
   const di = (t, mal) => { estado.textContent = t; estado.className = 'estado' + (mal ? ' mal' : '') };
-  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim(); p.tags = limpiaTags(etq.value); p.oculto = !!oc?.checked };
+  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim(); p.tags = limpiaTags(etq.value); p.serie = limpiaSerie(serie.value); p.oculto = !!oc?.checked };
   const borrador = () => { if (antes || hecho) return; clearTimeout(tmr); tmr = setTimeout(() => { if (hecho) return; lee(); db.set(kb, { ...p, aMano }).then(() => { if (!ocupado && !estado.classList.contains('mal')) di(db.falla ? 'This browser doesn’t save drafts: publish before closing.' : 'Draft saved in this browser') }) }, 700) };
   const tipos = h('fieldset', { class: 'campo' }, h('legend', {}, 'What are you posting?'), h('div', { class: 'tipos' }, ['foto', 'video', 'opinion'].map(t => h('label', {}, h('input', { type: 'radio', name: 'tipo', value: t, checked: p.tipo === t, onchange: () => { p.tipo = t; aMano = true; borrador() } }), icono(t), NOMBRES[t]))));
   const deduce = () => { if (aMano) return; p.tipo = p.media.some(m => m.kind === 'vid') || lector(enl.value) ? 'video' : p.media.length ? 'foto' : 'opinion'; tipos.querySelector(`[value=${p.tipo}]`).checked = true };
@@ -826,6 +908,8 @@ async function vEscribir(id) {
   const fecha = h('input', { type: 'date', id: 'fecha', value: p.fecha, onchange: borrador });
   const etq = h('input', { type: 'text', id: 'etq', value: tagsDe(p).join(', '), maxlength: 300, placeholder: 'statistics, probability, r', autocomplete: 'off', oninput: () => { pintaSug(); borrador() } });
   const sug = h('div', { class: 'tags' });
+  const serie = h('input', { type: 'text', id: 'serie', value: p.serie || '', maxlength: 80, list: 'series-l', placeholder: 'e.g. Notes on stochastic calculus', autocomplete: 'off', oninput: borrador });
+  const listaSeries = h('datalist', { id: 'series-l' }, series().map(x => h('option', { value: x.nombre })));
   const pintaSug = () => { const ya = limpiaTags(etq.value), resto = cuentaTags(visibles()).map(x => x[0]).filter(t => !ya.includes(t)).slice(0, 20); sug.replaceChildren(...resto.map(t => h('button', { type: 'button', class: 'tag', title: 'Add #' + t, onclick: () => { etq.value = [...limpiaTags(etq.value), t].join(', '); pintaSug(); borrador() } }, '+ ' + t))); sug.hidden = !resto.length };
   pintaSug();
   const avisoEnl = h('p', { class: 'nota' }, 'Works with YouTube, Vimeo and TikTok.');
@@ -984,7 +1068,7 @@ async function vEscribir(id) {
     if (p.tipo === 'video' && !p.enlace && !p.media.some(m => m.kind === 'vid')) { di('You chose “Video”, but there isn’t one. Add it, paste a link or change the type.', true); return }
     ocupado = true; pub.disabled = true; clearTimeout(tmr);
     try {
-      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, tags: p.tags || [], oculto: !!p.oculto, media: p.media };
+      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, tags: p.tags || [], ...(p.serie ? { serie: p.serie } : {}), oculto: !!p.oculto, media: p.media };
       const rev = await guarda(post, antes, di); hecho = true; clearTimeout(tmr); if (!antes) await db.del(kb);
       if (rev) anuncia(rev); else if (db.falla) anuncia(0);
       location.hash = '#/e/' + p.id;
@@ -992,6 +1076,7 @@ async function vEscribir(id) {
   } }, tipos,
     h('div', { class: 'campo' }, h('label', { for: 'tit' }, 'Title'), tit),
     h('div', { class: 'campo' }, h('label', { for: 'etq' }, 'Tags'), etq, h('p', { class: 'nota' }, 'Separate them with commas. Up to 10.'), sug),
+    h('div', { class: 'campo' }, h('label', { for: 'serie' }, 'Series (optional)'), serie, listaSeries, h('p', { class: 'nota' }, 'Posts with the same series name are linked together, in date order, and listed on the Series page.')),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Photos and videos'), adj, suelta),
     h('div', { class: 'campo' }, h('label', { for: 'enl' }, 'Or a video link'), enl, avisoEnl),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), fmt(h('code', {}, 'Code'), 'formatBlock', 'pre', 'Code block'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link'), h('button', { type: 'button', title: 'Theorem, definition, proof…', onmousedown: e => e.preventDefault(), onclick: pideCaja }, 'Box'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: ponTabla }, 'Table')), enlaceTxt, cajaTxt, tablaBar, ed,
@@ -1026,6 +1111,22 @@ function vEntradas() {
   return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'My posts'), visibles().length ? [h('ul', { class: 'lista' }, visibles().map(fila)), SITIO && h('p', { class: 'nota', style: 'margin-top:1rem' }, 'What you delete disappears from the blog, but GitHub keeps a copy in its history, which is public.')] : [h('p', {}, SITIO ? 'You haven’t published anything yet.' : 'What you see on the blog now are examples. They disappear as soon as you publish your first post.'), h('div', { class: 'acciones' }, h('a', { class: 'boton', href: '#/escribir' }, 'Write the first one'))])];
 }
 /* página «About me»: su texto se escribe en Ajustes y se guarda en blog.json (cfg.about) */
+function vSeries(nombre) {
+  const todas = series(), una = nombre && todas.find(x => x.nombre === nombre);
+  const lista = x => h('ol', { class: 'partes' }, x.ps.map(p => h('li', {}, h('a', { href: '#/e/' + p.id }, p.titulo), ' ', h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.oculto && h('span', { class: 'oculta' }, 'Hidden'))));
+  if (nombre) return [cabeza('series'), h('main', { class: 'ancho seriep' }, una
+    ? [h('p', { class: 'migas' }, h('a', { href: '#/series' }, '← All series')), h('h1', { tabindex: '-1' }, una.nombre), h('p', { class: 'nota' }, una.ps.length + (una.ps.length === 1 ? ' post' : ' posts')), lista(una)]
+    : [h('h1', { tabindex: '-1' }, 'This series isn’t here'), h('p', {}, h('a', { href: '#/series' }, 'See all series'))]), pieWeb()];
+  return [cabeza('series'), h('main', { class: 'ancho seriep' }, h('h1', { tabindex: '-1' }, 'Series'),
+    todas.length ? todas.map(x => h('section', {}, h('h2', {}, h('a', { href: enlaceSerie(x.nombre) }, x.nombre)), h('p', { class: 'nota' }, x.ps.length + (x.ps.length === 1 ? ' post' : ' posts') + ' · last on ' + fechaLarga(x.ps.at(-1).fecha)), lista(x)))
+      : h('div', { class: 'texto' }, h('p', {}, 'No series yet.'), duena() && h('p', {}, 'To start one, write a post and fill in the “Series” field. Every post with the same series name joins it.'))), pieWeb()];
+}
+function vCv() {
+  const html = E.cfg.cv ? limpia(E.cfg.cv) : '';
+  return [cabeza('cv'), h('main', { class: 'ancho' }, h('article', { class: 'entrada cv' },
+    h('header', {}, h('h1', { tabindex: '-1' }, 'CV'), html && h('p', { class: 'no-imp' }, h('button', { class: 'enlace', onclick: () => print() }, 'Print or save as PDF'))),
+    html ? enriquece(h('div', { class: 'texto', html })) : h('div', { class: 'texto' }, h('p', {}, 'Coming soon.'), duena() && h('p', {}, h('a', { href: '#/ajustes' }, 'Write it in Settings'))))), pieWeb()];
+}
 function vAbout() {
   const html = E.cfg.about ? limpia(E.cfg.about) : '';
   return [cabeza('about'), h('main', { class: 'ancho' }, h('article', { class: 'entrada' },
@@ -1035,11 +1136,22 @@ function vAbout() {
 function vAjustes() {
   const n = h('input', { type: 'text', id: 'n', value: E.cfg.nombre, maxlength: 40 }), f = h('textarea', { id: 'f', rows: 3, maxlength: 220 }); f.value = E.cfg.frase;
   const cn = h('input', { type: 'text', id: 'cn', value: E.cfg.cloudinary?.cloud || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' }), cp = h('input', { type: 'text', id: 'cp', value: E.cfg.cloudinary?.preset || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' });
-  const ab = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rab', 'data-vacio': 'Tell visitors who you are…', html: limpia(E.cfg.about || ''), oninput: () => { if (!ab.textContent.trim() && !ab.querySelector('li,blockquote,h2,pre')) ab.innerHTML = '' }, onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } }, onpaste: e => { e.preventDefault(); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('')) } });
+  const rico = (html, vacio, lab) => { const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': lab, 'data-vacio': vacio, html: limpia(html || ''), oninput: () => { if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2,pre,table')) ed.innerHTML = '' }, onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } }, onpaste: e => { e.preventDefault(); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('')) } }); return ed };
+  const herr = ed => { const b = (t, f, et) => h('button', { type: 'button', class: 'herr', 'aria-label': et || t, onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); f() } }, t), x = (c, v) => document.execCommand(c, false, v);
+    return h('div', { class: 'herrs', role: 'toolbar', 'aria-label': 'Format' }, b('B', () => x('bold'), 'Bold'), b('I', () => x('italic'), 'Italic'), b('Heading', () => x('formatBlock', document.queryCommandValue('formatBlock').toLowerCase() === 'h2' ? 'p' : 'h2')), b('List', () => x('insertUnorderedList')), b('Link', () => { const u = prompt('Link address'); if (u && /^(https?:|mailto:)/i.test(u.trim())) x('createLink', u.trim()) })) };
+  const ab = rico(E.cfg.about, 'Tell visitors who you are…', 'rab'), cv = rico(E.cfg.cv, 'Education, experience, publications, skills…', 'rcv');
+  const estC = h('p', { class: 'estado', role: 'status' });
+  const btC = h('button', { type: 'button', class: 'boton' }, E.cfg.giscus ? 'Turn off comments' : 'Turn on comments');
+  btC.onclick = async () => { btC.disabled = true; estC.className = 'estado'; try { const cfg = { ...E.cfg }; if (cfg.giscus) delete cfg.giscus; else cfg.giscus = await activaComentarios(t => estC.textContent = t); estC.textContent = 'Saving…'; await guardaCfg(cfg); estC.textContent = cfg.giscus ? 'Comments are on. Open a post to see them.' : 'Comments are off.'; btC.textContent = cfg.giscus ? 'Turn off comments' : 'Turn on comments' } catch (er) { estC.className = 'estado mal'; estC.textContent = er.message } btC.disabled = false };
   const est = h('p', { class: 'estado', role: 'status' }), bt = h('button', { class: 'boton' }, 'Save');
-  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Settings'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'The blog needs a name.'; return } if (!cn.value.trim() !== !cp.value.trim()) { est.className = 'estado mal'; est.textContent = 'Cloudinary needs both values, or neither.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Saving…'; try { const cfg = { nombre: n.value.trim(), frase: f.value.trim() }, about = limpia(ab.innerHTML); if (about) cfg.about = about; if (cn.value.trim()) cfg.cloudinary = { cloud: cn.value.trim(), preset: cp.value.trim() }; await guardaCfg(cfg); est.textContent = 'Saved' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
+  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Settings'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'The blog needs a name.'; return } if (!cn.value.trim() !== !cp.value.trim()) { est.className = 'estado mal'; est.textContent = 'Cloudinary needs both values, or neither.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Saving…'; try { const cfg = { ...E.cfg, nombre: n.value.trim(), frase: f.value.trim() }, about = limpia(ab.innerHTML), cvh = limpia(cv.innerHTML); delete cfg.about; delete cfg.cv; delete cfg.cloudinary; if (about) cfg.about = about; if (cvh) cfg.cv = cvh; if (cn.value.trim()) cfg.cloudinary = { cloud: cn.value.trim(), preset: cp.value.trim() }; await guardaCfg(cfg); est.textContent = 'Saved' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
     h('div', { class: 'campo' }, h('label', { for: 'n' }, 'Blog name'), n), h('div', { class: 'campo' }, h('label', { for: 'f' }, 'Tagline'), f),
-    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rab' }, 'About me'), ab, h('p', { class: 'nota' }, 'Shown on the About page. Ctrl+B for bold, Ctrl+I for italic; math with $…$ works too.')),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rab' }, 'About me'), herr(ab), ab, h('p', { class: 'nota' }, 'Shown on the About page. Ctrl+B for bold, Ctrl+I for italic; math with $…$ works too.')),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rcv' }, 'CV'), herr(cv), cv, h('p', { class: 'nota' }, 'Shown on the CV page, with a button to print it or save it as PDF. You can also paste it from Word or Google Docs: headings, lists and tables are kept.')),
+    SITIO && h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Comments'),
+      h('p', { class: 'nota' }, E.cfg.giscus ? 'Comments are on. They are stored in the Discussions of your blog’s GitHub repository (you can delete or moderate them there). Readers need a GitHub account to comment.' : 'Comments are stored in the Discussions of your blog’s GitHub repository, through giscus (free, no ads). Readers need a GitHub account to comment.'),
+      !E.cfg.giscus && h('ol', { class: 'nota pasos' }, h('li', {}, 'Install the giscus app on your blog’s repository: ', h('a', { href: 'https://github.com/apps/giscus/installations/new', target: '_blank', rel: 'noopener' }, 'github.com/apps/giscus'), ' (choose “Only select repositories” and pick ', h('b', {}, SITIO.repo), ').'), h('li', {}, 'Come back and press “Turn on comments”.')),
+      h('div', { class: 'acciones', style: 'margin-top:.6rem' }, btC), estC),
     SITIO && [h('div', { class: 'campo' }, h('label', { for: 'cn' }, 'Cloudinary: cloud name'), cn), h('div', { class: 'campo' }, h('label', { for: 'cp' }, 'Cloudinary: upload preset (unsigned)'), cp, h('p', { class: 'nota' }, 'With these two values, new photos and videos are stored on Cloudinary instead of GitHub. If empty, they are stored on GitHub as before.'))],
     h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); E.privados = []; privListo = false; location.hash = '#/' } }, 'Log out on this device')), est))];
 }
@@ -1079,13 +1191,15 @@ async function pinta(quieto) {
   if (a === 'e') v = vEntrada(b);
   else if (['escribir', 'entradas', 'ajustes', 'publicar'].includes(a) && duena() && !(a === 'publicar' && SITIO)) { edita = true; v = a === 'escribir' ? await vEscribir(b) : a === 'entradas' ? vEntradas() : a === 'ajustes' ? vAjustes() : vPublicar() }
   else if (a === 'about') v = vAbout();
+  else if (a === 'series') v = vSeries(b);
+  else if (a === 'cv') v = vCv();
   else if (a === 'tag' && b) { Q.tags = [b]; Q.q = ''; cuantas = 24; history.replaceState(null, '', '#/'); v = vHome('') }
   else if (a === 'entrar' && SITIO && !token) v = vEntrar();
   else v = vHome(FILTROS[a] ? a : '');
   if (mio !== turno) return;
   raiz.replaceChildren(...[barra(a || ''), aviso, ...v].filter(Boolean));
-  const p = a === 'e' && visibles().find(x => x.id === b); document.title = p ? `${p.titulo} · ${E.cfg.nombre}` : a === 'about' ? `About me · ${E.cfg.nombre}` : E.cfg.nombre;
-  const enHome = !edita && a !== 'e' && a !== 'entrar' && a !== 'about', cambiaFiltro = enHome && actual !== null && (actual === '' || FILTROS[actual]);
+  const p = a === 'e' && visibles().find(x => x.id === b); document.title = p ? `${p.titulo} · ${E.cfg.nombre}` : a === 'about' ? `About me · ${E.cfg.nombre}` : a === 'cv' ? `CV · ${E.cfg.nombre}` : a === 'series' ? `${b || 'Series'} · ${E.cfg.nombre}` : E.cfg.nombre;
+  const enHome = !edita && !['e', 'entrar', 'about', 'series', 'cv'].includes(a), cambiaFiltro = enHome && actual !== null && (actual === '' || FILTROS[actual]);
   if (actual !== null && quieto !== true) { if (!cambiaFiltro) { $('h1', raiz)?.focus({ preventScroll: true }); scrollTo(0, enHome ? y || 0 : 0) } else { scrollTo(0, alturas[actual] || 0); $('.filtros [aria-current]')?.focus({ preventScroll: true }) } }
   actual = r;
 }
