@@ -51,6 +51,13 @@ main{flex:1}
 .filtros a span{color:var(--suave);font-weight:500;font-variant-numeric:tabular-nums}
 .filtros a:hover{border-color:var(--linea)}.filtros a[aria-current]{border-color:var(--tinta)}
 
+.buscador{display:grid;gap:.75rem;margin:-.2rem 0 1.6rem}
+.busca{width:min(100%,30rem);background:var(--papel);border:1px solid #7E97AA;border-radius:3px;padding:.6rem .85rem;font-size:1rem}
+.tags{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+.tag{border:1px solid var(--linea);background:none;border-radius:999px;padding:.22rem .75rem;font-size:.9rem;font-weight:600;min-height:32px}
+.tag:hover{border-color:var(--tinta)}.tag span{color:var(--suave);font-weight:500;margin-left:.4rem;font-variant-numeric:tabular-nums}
+.tag[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:#fff}.tag[aria-pressed=true] span{color:#C3D3E2}
+.etiquetas{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin-top:1rem;font-weight:600}.etiquetas a{color:var(--suave);text-decoration:none}.etiquetas a:hover{color:var(--tinta);text-decoration:underline}
 .muro{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:clamp(1.2rem,2.4vw,2.2rem);align-items:start;padding-bottom:4rem}
 .columna{display:grid;gap:clamp(1.8rem,3vw,2.8rem);min-width:0}
 .ficha{position:relative;min-width:0}
@@ -536,7 +543,22 @@ const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, 
 const cabeza = donde => h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, h('a', { href: '#/', 'aria-current': donde === 'home' && 'page' }, 'Home'), h('a', { href: '#/about', 'aria-current': donde === 'about' && 'page' }, 'About')));
 const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'));
 
-function grafico(ps, filtro) {
+/* ---------- tags y búsqueda ----------
+   Cada entrada guarda sus tags en minúsculas (p.tags). La búsqueda y los tags elegidos se mantienen al cambiar de filtro;
+   con varios tags elegidos, salen las entradas que los tienen todos. */
+const Q = { q: '', tags: [] };
+const sinAcentos = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const tagsDe = p => Array.isArray(p?.tags) ? p.tags : [];
+const limpiaTags = t => [...new Set((t || '').split(',').map(x => x.replace(/^#+/, '').replace(/[\/?#]/g, '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean))].slice(0, 10);
+const cuentaTags = ps => { const c = new Map(); for (const p of ps) for (const t of tagsDe(p)) c.set(t, (c.get(t) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) };
+const indice = new WeakMap();
+function coincide(p) {
+  if (Q.tags.length && !Q.tags.every(t => tagsDe(p).includes(t))) return false;
+  const q = sinAcentos(Q.q).split(/\s+/).filter(Boolean); if (!q.length) return true;
+  if (!indice.has(p)) indice.set(p, sinAcentos([p.titulo, plano(p.html), tagsDe(p).join(' '), ...(p.media || []).map(m => m.alt || '')].join(' ')));
+  return q.every(w => indice.get(p).includes(w));
+}
+function grafico(ps, fuera = () => false) {
   const hoy = new Date(), meses = [...Array(12)].map((_, i) => new Date(hoy.getFullYear(), hoy.getMonth() - 11 + i, 1));
   const clave = d => d.getFullYear() * 12 + d.getMonth(), porMes = meses.map(m => ps.filter(p => clave(dia(p.fecha)) === clave(m)).reverse());
   const max = Math.max(1, ...porMes.map(x => x.length)), p = max <= 4 ? 28 : max <= 8 ? 24 : 15;
@@ -545,7 +567,7 @@ function grafico(ps, filtro) {
   const res = h('p', { class: 'resumen' }, base());
   const muestra = x => res.replaceChildren(h('b', {}, x.titulo), ', ' + dia(x.fecha).toLocaleDateString('en-US', { day: 'numeric', month: 'long' })), quita = () => res.replaceChildren(...base());
   return h('div', { class: 'grafico' },
-    h('div', { class: 'meses', role: 'group', 'aria-label': 'Posts per month', style: `--p:${p}px;--alto:${Math.min(132, Math.max(3, max) * p + 6)}px` }, porMes.map(m => h('div', { class: 'mes' }, m.map(x => h('a', { class: 'punto' + (filtro && filtro !== x.tipo ? ' fuera' : ''), href: '#/e/' + x.id, 'aria-label': `${NOMBRES[x.tipo]}: ${x.titulo}, ${fechaLarga(x.fecha)}`, onmouseenter: () => muestra(x), onfocus: () => muestra(x), onmouseleave: quita, onblur: quita }, icono(x.tipo)))))),
+    h('div', { class: 'meses', role: 'group', 'aria-label': 'Posts per month', style: `--p:${p}px;--alto:${Math.min(132, Math.max(3, max) * p + 6)}px` }, porMes.map(m => h('div', { class: 'mes' }, m.map(x => h('a', { class: 'punto' + (fuera(x) ? ' fuera' : ''), href: '#/e/' + x.id, 'aria-label': `${NOMBRES[x.tipo]}: ${x.titulo}, ${fechaLarga(x.fecha)}`, onmouseenter: () => muestra(x), onfocus: () => muestra(x), onmouseleave: quita, onblur: quita }, icono(x.tipo)))))),
     h('div', { class: 'eje', 'aria-hidden': 'true' }, meses.map(m => h('span', {}, h(m.getMonth() === hoy.getMonth() && m.getFullYear() === hoy.getFullYear() ? 'b' : 'span', {}, m.toLocaleDateString('en-US', { month: 'short' }).replace('.', '').slice(0, 3))))), res);
 }
 function ficha(p) {
@@ -568,15 +590,34 @@ function muro(ps) {
 }
 const FILTROS = { fotos: 'foto', videos: 'video', opiniones: 'opinion' };
 function vHome(ruta) {
-  const filtro = FILTROS[ruta], ps = visibles(), van = filtro ? ps.filter(p => p.tipo === filtro) : ps;
-  const cu = t => ps.filter(p => p.tipo === t).length;
+  const filtro = FILTROS[ruta], ps = visibles(), ok = p => (!filtro || p.tipo === filtro) && coincide(p);
+  const cu = t => ps.filter(p => (!t || p.tipo === t) && coincide(p)).length;
   const lf = (r, t, txt, n) => h('a', { href: '#/' + r, 'aria-current': (FILTROS[r] || undefined) === filtro && 'page' }, t && icono(t), txt, h('span', {}, n));
+  const activo = () => !!(Q.q.trim() || Q.tags.length);
+  let g = grafico(ps, x => !ok(x)), tB;
+  const nav = h('nav', { class: 'filtros', 'aria-label': 'Filter posts' }), res = h('div', { class: 'resultados' });
+  const tagsBox = h('div', { class: 'tags', role: 'group', 'aria-label': 'Filter by tag' });
+  const caja = h('input', { type: 'search', class: 'busca', value: Q.q, placeholder: 'Search posts…', 'aria-label': 'Search posts', autocomplete: 'off', oninput: () => { clearTimeout(tB); tB = setTimeout(() => { Q.q = caja.value; cuantas = 24; refresca() }, 150) } });
+  const limpiar = () => { Q.q = ''; Q.tags = []; caja.value = ''; cuantas = 24; refresca(); caja.focus() };
+  const pintaNav = () => nav.replaceChildren(lf('', null, 'All', cu()), lf('fotos', 'foto', 'Photos', cu('foto')), lf('videos', 'video', 'Videos', cu('video')), lf('opiniones', 'opinion', 'Opinions', cu('opinion')));
+  const pintaTags = () => {
+    const lista = cuentaTags(ps); for (const t of Q.tags) if (!lista.some(x => x[0] === t)) lista.push([t, 0]);
+    tagsBox.replaceChildren(...[...lista.map(([t, n]) => h('button', { type: 'button', class: 'tag', 'data-t': t, 'aria-pressed': Q.tags.includes(t) ? 'true' : 'false', onclick: () => { Q.tags = Q.tags.includes(t) ? Q.tags.filter(x => x !== t) : [...Q.tags, t]; cuantas = 24; refresca(); tagsBox.querySelector(`[data-t="${CSS.escape(t)}"]`)?.focus() } }, '#' + t, h('span', {}, n))),
+      activo() && h('button', { type: 'button', class: 'enlace', onclick: limpiar }, 'Clear filters')].filter(Boolean));
+    tagsBox.hidden = !tagsBox.childElementCount;
+  };
+  const pintaRes = () => {
+    const van = ps.filter(ok);
+    res.replaceChildren(...(van.length ? [muro(van), van.length > cuantas && h('button', { class: 'boton mas', onclick: () => { cuantas += 24; pintaRes() } }, 'See more')]
+      : [h('div', { class: 'vacio' }, E.error ? h('p', { role: 'alert' }, E.error)
+        : ps.length && activo() ? [h('h2', {}, 'No posts match'), h('p', {}, 'Try other words or fewer tags. ', h('button', { type: 'button', class: 'enlace', onclick: limpiar }, 'Clear filters'))]
+        : [h('h2', {}, filtro ? 'Nothing here yet' : 'No posts yet'), duena() ? h('p', {}, h('a', { class: 'boton', href: '#/escribir' }, filtro ? 'Publish something' : 'Write the first one')) : h('p', {}, 'Come back soon.')])].filter(Boolean)));
+  };
+  const refresca = () => { pintaNav(); pintaTags(); pintaRes(); const g2 = grafico(ps, x => !ok(x)); g.replaceWith(g2); g = g2 };
+  pintaNav(); pintaTags(); pintaRes();
   return [cabeza('home'),
-    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase)), grafico(ps, filtro)),
-    h('main', { class: 'ancho' },
-      h('nav', { class: 'filtros', 'aria-label': 'Filter posts' }, lf('', null, 'All', ps.length), lf('fotos', 'foto', 'Photos', cu('foto')), lf('videos', 'video', 'Videos', cu('video')), lf('opiniones', 'opinion', 'Opinions', cu('opinion'))),
-      van.length ? [muro(van), van.length > cuantas && h('button', { class: 'boton mas', onclick: () => { cuantas += 24; pinta(true) } }, 'See more')]
-        : h('div', { class: 'vacio' }, E.error ? h('p', { role: 'alert' }, E.error) : [h('h2', {}, filtro ? 'Nothing here yet' : 'No posts yet'), duena() ? h('p', {}, h('a', { class: 'boton', href: '#/escribir' }, filtro ? 'Publish something' : 'Write the first one')) : h('p', {}, 'Come back soon.')])),
+    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase)), g),
+    h('main', { class: 'ancho' }, nav, ps.length > 0 && h('div', { class: 'buscador' }, caja, tagsBox), res),
     pieWeb()];
 }
 function incrustado(l, url) {
@@ -592,7 +633,7 @@ function vEntrada(id) {
   const medios = [l && incrustado(l, p.enlace), ...(p.media || []).map(m => h('figure', {}, m.kind === 'vid' ? rescata(h('video', { src: fuente(m), controls: true, playsinline: true, preload: 'metadata', poster: (m.miniBlob || m.mini) && fuente(m, true), style: `aspect-ratio:${m.w}/${m.h}`, 'aria-label': m.alt || p.titulo }), m.src) : rescata(h('img', { src: fuente(m), alt: m.alt || '', width: m.w, height: m.h }), m.src), m.alt && h('figcaption', {}, m.alt)))].filter(Boolean);
   const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
   return [cabeza(''), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
-    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo)), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && conMates(h('div', { class: 'texto', html: limpia(p.html) })),
+    h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t)))), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && conMates(h('div', { class: 'texto', html: limpia(p.html) })),
     h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
 }
 
@@ -605,12 +646,16 @@ async function vEscribir(id) {
   let aMano = !!antes || !!b?.aMano, ocupado = false, tmr, hecho = false;
   const estado = h('p', { class: 'estado', role: 'status' }), adj = h('div', { class: 'adjuntos' });
   const di = (t, mal) => { estado.textContent = t; estado.className = 'estado' + (mal ? ' mal' : '') };
-  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim() };
+  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim(); p.tags = limpiaTags(etq.value) };
   const borrador = () => { if (antes || hecho) return; clearTimeout(tmr); tmr = setTimeout(() => { if (hecho) return; lee(); db.set(kb, { ...p, aMano }).then(() => { if (!ocupado && !estado.classList.contains('mal')) di(db.falla ? 'This browser doesn’t save drafts: publish before closing.' : 'Draft saved in this browser') }) }, 700) };
   const tipos = h('fieldset', { class: 'campo' }, h('legend', {}, 'What are you posting?'), h('div', { class: 'tipos' }, ['foto', 'video', 'opinion'].map(t => h('label', {}, h('input', { type: 'radio', name: 'tipo', value: t, checked: p.tipo === t, onchange: () => { p.tipo = t; aMano = true; borrador() } }), icono(t), NOMBRES[t]))));
   const deduce = () => { if (aMano) return; p.tipo = p.media.some(m => m.kind === 'vid') || lector(enl.value) ? 'video' : p.media.length ? 'foto' : 'opinion'; tipos.querySelector(`[value=${p.tipo}]`).checked = true };
   const tit = h('input', { type: 'text', class: 'titulo', id: 'tit', maxlength: 140, value: p.titulo, oninput: borrador, autocomplete: 'off' });
   const fecha = h('input', { type: 'date', id: 'fecha', value: p.fecha, onchange: borrador });
+  const etq = h('input', { type: 'text', id: 'etq', value: tagsDe(p).join(', '), maxlength: 300, placeholder: 'statistics, probability, r', autocomplete: 'off', oninput: () => { pintaSug(); borrador() } });
+  const sug = h('div', { class: 'tags' });
+  const pintaSug = () => { const ya = limpiaTags(etq.value), resto = cuentaTags(E.posts).map(x => x[0]).filter(t => !ya.includes(t)).slice(0, 20); sug.replaceChildren(...resto.map(t => h('button', { type: 'button', class: 'tag', title: 'Add #' + t, onclick: () => { etq.value = [...limpiaTags(etq.value), t].join(', '); pintaSug(); borrador() } }, '+ ' + t))); sug.hidden = !resto.length };
+  pintaSug();
   const avisoEnl = h('p', { class: 'nota' }, 'Works with YouTube, Vimeo and TikTok.');
   const enl = h('input', { type: 'url', id: 'enl', value: p.enlace || '', placeholder: 'https://www.youtube.com/watch?v=…', oninput: () => { const l = lector(enl.value); avisoEnl.textContent = !enl.value.trim() ? 'Works with YouTube, Vimeo and TikTok.' : l ? `${l.de} video recognized.` : 'I don’t recognize this link. Copy the full address of the video on YouTube, Vimeo or TikTok.'; avisoEnl.className = enl.value.trim() && !l ? 'nota mal' : 'nota'; deduce(); borrador() } });
   const ed = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rot', 'data-vacio': 'Write here…', html: limpia(p.html), oninput: e => { atajo(e); colita(); if (!ed.textContent.trim() && !ed.querySelector('li,blockquote,h2,pre')) ed.innerHTML = ''; borrador(); if (!vista.hidden) previa() }, onkeydown: e => teclaPre(e), onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } },
@@ -706,13 +751,14 @@ async function vEscribir(id) {
     if (p.tipo === 'video' && !p.enlace && !p.media.some(m => m.kind === 'vid')) { di('You chose “Video”, but there isn’t one. Add it, paste a link or change the type.', true); return }
     ocupado = true; pub.disabled = true; clearTimeout(tmr);
     try {
-      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, media: p.media };
+      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, tags: p.tags || [], media: p.media };
       const rev = await guarda(post, antes, di); hecho = true; clearTimeout(tmr); if (!antes) await db.del(kb);
       if (rev) anuncia(rev); else if (db.falla) anuncia(0);
       location.hash = '#/e/' + p.id;
     } catch (err) { di(err.message || 'Something went wrong. Your text is still here; try again.', true); ocupado = false; pub.disabled = false }
   } }, tipos,
     h('div', { class: 'campo' }, h('label', { for: 'tit' }, 'Title'), tit),
+    h('div', { class: 'campo' }, h('label', { for: 'etq' }, 'Tags'), etq, h('p', { class: 'nota' }, 'Separate them with commas. Up to 10.'), sug),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Photos and videos'), adj, suelta),
     h('div', { class: 'campo' }, h('label', { for: 'enl' }, 'Or a video link'), enl, avisoEnl),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rot' }, 'Text'), h('div', { class: 'formato', role: 'toolbar', 'aria-label': 'Formatting' }, fmt(h('b', {}, 'Bold'), 'bold', '', 'Bold'), fmt(h('i', {}, 'Italic'), 'italic', '', 'Italic'), fmt('Heading', 'formatBlock', 'h2', 'Heading'), fmt('Quote', 'formatBlock', 'blockquote', 'Quote'), fmt('List', 'insertUnorderedList', '', 'List'), fmt(h('code', {}, 'Code'), 'formatBlock', 'pre', 'Code block'), h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: pideEnlace }, 'Link')), enlaceTxt, ed,
@@ -791,6 +837,7 @@ async function pinta(quieto) {
   if (a === 'e') v = vEntrada(b);
   else if (['escribir', 'entradas', 'ajustes', 'publicar'].includes(a) && duena() && !(a === 'publicar' && SITIO)) { edita = true; v = a === 'escribir' ? await vEscribir(b) : a === 'entradas' ? vEntradas() : a === 'ajustes' ? vAjustes() : vPublicar() }
   else if (a === 'about') v = vAbout();
+  else if (a === 'tag' && b) { Q.tags = [b]; Q.q = ''; cuantas = 24; history.replaceState(null, '', '#/'); v = vHome('') }
   else if (a === 'entrar' && SITIO && !token) v = vEntrar();
   else v = vHome(FILTROS[a] ? a : '');
   if (mio !== turno) return;
