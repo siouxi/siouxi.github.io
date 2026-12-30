@@ -6,6 +6,12 @@
   "cloudinary": {
    "cloud": "n1thgzeu",
    "preset": "bloghelena"
+  },
+  "giscus": {
+   "repo": "siouxi/siouxi.github.io",
+   "repoId": "R_kgDOWhyhWw",
+   "category": "Announcements",
+   "categoryId": "DIC_kwDOWhyhW84DOupx"
   }
  },
  "posts": [
@@ -39,5 +45,5 @@
    "media": []
   }
  ],
- "rev": 1798604608986
+ "rev": 1798605643472
 }
