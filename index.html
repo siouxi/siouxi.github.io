@@ -611,7 +611,7 @@ function vHome(ruta) {
     res.replaceChildren(...(van.length ? [muro(van), van.length > cuantas && h('button', { class: 'boton mas', onclick: () => { cuantas += 24; pintaRes() } }, 'See more')]
       : [h('div', { class: 'vacio' }, E.error ? h('p', { role: 'alert' }, E.error)
         : ps.length && activo() ? [h('h2', {}, 'No posts match'), h('p', {}, 'Try other words or fewer tags. ', h('button', { type: 'button', class: 'enlace', onclick: limpiar }, 'Clear filters'))]
-        : [h('h2', {}, filtro ? 'Nothing here yet' : 'No posts yet'), duena() ? h('p', {}, h('a', { class: 'boton', href: '#/escribir' }, filtro ? 'Publish something' : 'Write the first one')) : h('p', {}, 'Come back soon.')])].filter(Boolean)));
+        : [h('h2', {}, filtro ? 'Nothing here yet' : 'No posts yet'), duena() ? h('p', {}, h('a', { class: 'boton', href: '#/escribir' }, filtro ? 'Publish something' : 'Write the first one')) : h('p', {}, 'Come back soon.')])]).filter(Boolean));
   };
   const refresca = () => { pintaNav(); pintaTags(); pintaRes(); const g2 = grafico(ps, x => !ok(x)); g.replaceWith(g2); g = g2 };
   pintaNav(); pintaTags(); pintaRes();
