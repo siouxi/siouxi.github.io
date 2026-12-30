@@ -74,6 +74,8 @@ main{flex:1}
 
 /* una entrada */
 .cabeza{padding-block:1.3rem;display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.cabeza nav{display:flex;gap:1.4rem}
+.sobre{margin-top:1rem;font-weight:600}.sobre a{text-underline-offset:.25em}
 .cabeza .marca{font-weight:900;font-size:1.9rem;letter-spacing:-.05em;text-decoration:none;line-height:1}
 .entrada{padding-block:clamp(1rem,4vw,3rem) 4rem}
 .entrada header,.entrada .texto,.entrada .pie{width:min(42rem,100%);margin-inline:auto}
@@ -529,7 +531,7 @@ function barra(donde) {
       : [h('span', { class: 'aviso' }, 'Test copy: only you can see it'), h('a', { class: 'poner', href: '#/publicar' }, 'Put it online')]));
 }
 const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, h('span', {}, E.cfg.nombre + ', ' + new Date().getFullYear()), SITIO && !token && h('a', { href: '#/entrar' }, 'Log in to write')));
-const cabeza = () => h('div', { class: 'ancho cabeza' }, h('a', { class: 'marca', href: '#/' }, E.cfg.nombre), h('a', { href: '#/' }, 'All posts'));
+const cabeza = () => h('div', { class: 'ancho cabeza' }, h('a', { class: 'marca', href: '#/' }, E.cfg.nombre), h('nav', { 'aria-label': 'Blog' }, h('a', { href: '#/about' }, 'About'), h('a', { href: '#/' }, 'All posts')));
 const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'));
 
 function grafico(ps, filtro) {
@@ -568,7 +570,7 @@ function vHome(ruta) {
   const cu = t => ps.filter(p => p.tipo === t).length;
   const lf = (r, t, txt, n) => h('a', { href: '#/' + r, 'aria-current': (FILTROS[r] || undefined) === filtro && 'page' }, t && icono(t), txt, h('span', {}, n));
   return [
-    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase)), grafico(ps, filtro)),
+    h('header', { class: 'ancho portada' }, h('div', {}, h('h1', { class: 'nombre' + (E.cfg.nombre.length > 9 ? ' largo' : ''), tabindex: '-1' }, E.cfg.nombre), h('p', { class: 'frase' }, E.cfg.frase), h('p', { class: 'sobre' }, h('a', { href: '#/about' }, 'About me →'))), grafico(ps, filtro)),
     h('main', { class: 'ancho' },
       h('nav', { class: 'filtros', 'aria-label': 'Filter posts' }, lf('', null, 'All', ps.length), lf('fotos', 'foto', 'Photos', cu('foto')), lf('videos', 'video', 'Videos', cu('video')), lf('opiniones', 'opinion', 'Opinions', cu('opinion'))),
       van.length ? [muro(van), van.length > cuantas && h('button', { class: 'boton mas', onclick: () => { cuantas += 24; pinta(true) } }, 'See more')]
@@ -733,12 +735,21 @@ function vEntradas() {
   };
   return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'My posts'), E.posts.length ? [h('ul', { class: 'lista' }, E.posts.map(fila)), SITIO && h('p', { class: 'nota', style: 'margin-top:1rem' }, 'What you delete disappears from the blog, but GitHub keeps a copy in its history, which is public.')] : [h('p', {}, SITIO ? 'You haven’t published anything yet.' : 'What you see on the blog now are examples. They disappear as soon as you publish your first post.'), h('div', { class: 'acciones' }, h('a', { class: 'boton', href: '#/escribir' }, 'Write the first one'))])];
 }
+/* página «About me»: su texto se escribe en Ajustes y se guarda en blog.json (cfg.about) */
+function vAbout() {
+  const html = E.cfg.about ? limpia(E.cfg.about) : '';
+  return [cabeza(), h('main', { class: 'ancho' }, h('article', { class: 'entrada' },
+    h('header', {}, h('h1', { tabindex: '-1' }, 'About me')),
+    html ? conMates(h('div', { class: 'texto', html })) : h('div', { class: 'texto' }, h('p', {}, 'Coming soon.'), duena() && h('p', {}, h('a', { href: '#/ajustes' }, 'Write it in Settings'))))), pieWeb()];
+}
 function vAjustes() {
   const n = h('input', { type: 'text', id: 'n', value: E.cfg.nombre, maxlength: 40 }), f = h('textarea', { id: 'f', rows: 3, maxlength: 220 }); f.value = E.cfg.frase;
   const cn = h('input', { type: 'text', id: 'cn', value: E.cfg.cloudinary?.cloud || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' }), cp = h('input', { type: 'text', id: 'cp', value: E.cfg.cloudinary?.preset || '', maxlength: 80, autocomplete: 'off', spellcheck: 'false' });
+  const ab = h('div', { class: 'editor texto', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': 'rab', 'data-vacio': 'Tell visitors who you are…', html: limpia(E.cfg.about || ''), oninput: () => { if (!ab.textContent.trim() && !ab.querySelector('li,blockquote,h2,pre')) ab.innerHTML = '' }, onfocus: () => { try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch { } }, onpaste: e => { e.preventDefault(); const H = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, H ? limpia(H) : escH(t).split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('')) } });
   const est = h('p', { class: 'estado', role: 'status' }), bt = h('button', { class: 'boton' }, 'Save');
-  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Settings'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'The blog needs a name.'; return } if (!cn.value.trim() !== !cp.value.trim()) { est.className = 'estado mal'; est.textContent = 'Cloudinary needs both values, or neither.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Saving…'; try { const cfg = { nombre: n.value.trim(), frase: f.value.trim() }; if (cn.value.trim()) cfg.cloudinary = { cloud: cn.value.trim(), preset: cp.value.trim() }; await guardaCfg(cfg); est.textContent = 'Saved' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
+  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'Settings'), h('form', { onsubmit: async e => { e.preventDefault(); if (!n.value.trim()) { est.textContent = 'The blog needs a name.'; return } if (!cn.value.trim() !== !cp.value.trim()) { est.className = 'estado mal'; est.textContent = 'Cloudinary needs both values, or neither.'; return } bt.disabled = true; est.className = 'estado'; est.textContent = 'Saving…'; try { const cfg = { nombre: n.value.trim(), frase: f.value.trim() }, about = limpia(ab.innerHTML); if (about) cfg.about = about; if (cn.value.trim()) cfg.cloudinary = { cloud: cn.value.trim(), preset: cp.value.trim() }; await guardaCfg(cfg); est.textContent = 'Saved' } catch (er) { est.className = 'estado mal'; est.textContent = er.message } bt.disabled = false } },
     h('div', { class: 'campo' }, h('label', { for: 'n' }, 'Blog name'), n), h('div', { class: 'campo' }, h('label', { for: 'f' }, 'Tagline'), f),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rab' }, 'About me'), ab, h('p', { class: 'nota' }, 'Shown on the About page. Ctrl+B for bold, Ctrl+I for italic; math with $…$ works too.')),
     SITIO && [h('div', { class: 'campo' }, h('label', { for: 'cn' }, 'Cloudinary: cloud name'), cn), h('div', { class: 'campo' }, h('label', { for: 'cp' }, 'Cloudinary: upload preset (unsigned)'), cp, h('p', { class: 'nota' }, 'With these two values, new photos and videos are stored on Cloudinary instead of GitHub. If empty, they are stored on GitHub as before.'))],
     h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); location.hash = '#/' } }, 'Log out on this device')), est))];
 }
@@ -777,12 +788,13 @@ async function pinta(quieto) {
   let v, edita = false;
   if (a === 'e') v = vEntrada(b);
   else if (['escribir', 'entradas', 'ajustes', 'publicar'].includes(a) && duena() && !(a === 'publicar' && SITIO)) { edita = true; v = a === 'escribir' ? await vEscribir(b) : a === 'entradas' ? vEntradas() : a === 'ajustes' ? vAjustes() : vPublicar() }
+  else if (a === 'about') v = vAbout();
   else if (a === 'entrar' && SITIO && !token) v = vEntrar();
   else v = vHome(FILTROS[a] ? a : '');
   if (mio !== turno) return;
   raiz.replaceChildren(...[barra(a || ''), aviso, ...v].filter(Boolean));
-  const p = a === 'e' && visibles().find(x => x.id === b); document.title = p ? `${p.titulo} · ${E.cfg.nombre}` : E.cfg.nombre;
-  const enHome = !edita && a !== 'e' && a !== 'entrar', cambiaFiltro = enHome && actual !== null && (actual === '' || FILTROS[actual]);
+  const p = a === 'e' && visibles().find(x => x.id === b); document.title = p ? `${p.titulo} · ${E.cfg.nombre}` : a === 'about' ? `About me · ${E.cfg.nombre}` : E.cfg.nombre;
+  const enHome = !edita && a !== 'e' && a !== 'entrar' && a !== 'about', cambiaFiltro = enHome && actual !== null && (actual === '' || FILTROS[actual]);
   if (actual !== null && quieto !== true) { if (!cambiaFiltro) { $('h1', raiz)?.focus({ preventScroll: true }); scrollTo(0, enHome ? y || 0 : 0) } else { scrollTo(0, alturas[actual] || 0); $('.filtros [aria-current]')?.focus({ preventScroll: true }) } }
   actual = r;
 }
