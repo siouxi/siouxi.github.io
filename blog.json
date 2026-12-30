@@ -10,6 +10,16 @@
  },
  "posts": [
   {
+   "id": "my9gokn3i15",
+   "tipo": "opinion",
+   "titulo": "Test: LaTeX and Markdown",
+   "html": "<p>This is a <strong>test post</strong> to check that <em>math</em> and <code>code</code> work. I'll delete it soon.</p><h2>Inline math</h2><p>Let $X_1,\\dots,X_n \\overset{iid}{\\sim} N(\\mu,\\sigma^2)$. Then the sample mean $\\bar X = \\frac{1}{n}\\sum_{i=1}^n X_i$ satisfies $\\mathbb{E}[\\bar X] = \\mu$ and $\\operatorname{Var}(\\bar X) = \\sigma^2/n$. Money stays as text: a coffee costs $5 and a book \\$30.</p><h2>Display math</h2><p>The unbiased estimator of the variance:</p><p>$$S^2 = \\frac{1}{n-1}\\sum_{i=1}^n \\left(X_i - \\bar X\\right)^2$$</p><p>And the central limit theorem:</p><p>$$\\sqrt{n}\\,\\frac{\\bar X_n - \\mu}{\\sigma} \\xrightarrow{d} N(0,1)$$</p><p>An Itô integral, for the stochastic analysis fans:</p><p>\\[ X_t = X_0 + \\int_0^t \\mu(s, X_s)\\,ds + \\int_0^t \\sigma(s, X_s)\\,dW_s \\]</p><h2>Code</h2><p>Simulating it in R with <code>rnorm()</code>:</p><pre>set.seed(42)\nx &lt;- rnorm(1000, mean = 0, sd = 2)\nmean(x)   # close to 0\nvar(x)    # close to 4</pre><h2>Lists and quotes</h2><ul><li>A bullet with $\\alpha = 0.05$</li><li>Another with <code>p.value</code></li></ul><ol><li>First</li><li>Second</li></ol><blockquote>All models are wrong, but some are useful.</blockquote>",
+   "fecha": "2026-12-29",
+   "creado": "2026-12-30T01:33:45.471Z",
+   "enlace": "",
+   "media": []
+  },
+  {
    "id": "my3imgswccf",
    "tipo": "foto",
    "titulo": "Confidence: A Stochastic Process",
@@ -39,5 +49,5 @@
    "media": []
   }
  ],
- "rev": 1798235474896
+ "rev": 1798594425471
 }
