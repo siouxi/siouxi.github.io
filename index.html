@@ -58,6 +58,8 @@ main{flex:1}
 .tag:hover{border-color:var(--tinta)}.tag span{color:var(--suave);font-weight:500;margin-left:.4rem;font-variant-numeric:tabular-nums}
 .tag[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:#fff}.tag[aria-pressed=true] span{color:#C3D3E2}
 .etiquetas{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin-top:1rem;font-weight:600}.etiquetas a{color:var(--suave);text-decoration:none}.etiquetas a:hover{color:var(--tinta);text-decoration:underline}
+.oculta{background:var(--tinta);color:#fff;border-radius:3px;padding:.05em .45em;font-size:.82em;font-weight:600}
+.casilla{display:flex;gap:.6rem;align-items:center;font-weight:700;cursor:pointer}.casilla input{width:1.15rem;height:1.15rem;accent-color:var(--tinta)}
 .muro{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:clamp(1.2rem,2.4vw,2.2rem);align-items:start;padding-bottom:4rem}
 .columna{display:grid;gap:clamp(1.8rem,3vw,2.8rem);min-width:0}
 .ficha{position:relative;min-width:0}
@@ -465,7 +467,7 @@ async function mates(raiz) {
 }
 
 /* ---------- datos ---------- */
-const E = { cfg: { ...CFG0 }, posts: [], cargado: false, error: '' };
+const E = { cfg: { ...CFG0 }, posts: [], privados: [], cargado: false, error: '' };
 let token = SITIO ? ls.get('clave') : null;
 const duena = () => !SITIO || !!token;
 const recientes = {};                       // fotos recién subidas, hasta que GitHub las sirva
@@ -475,6 +477,7 @@ const fuente = (m, mini) => { const b = mini ? m.miniBlob || m.blob : m.blob; if
 function rescata(e, src) { if (SITIO && token && src && !/^(data|blob|https?):/.test(src)) e.addEventListener('error', () => { e.src = `https://raw.githubusercontent.com/${SITIO.owner}/${SITIO.repo}/${rama || 'main'}/${src}` }, { once: true }); return e }
 const ordena = ps => ps.sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || '').localeCompare(a.creado || ''));
 function visibles() {
+  if (SITIO && token && E.privados.length) return ordena([...E.posts, ...E.privados]);
   if (E.posts.length || SITIO) return E.posts;
   return ordena(EJEMPLOS.map(p => ({ ...p, ejemplo: true, fecha: iso(new Date(Date.now() - p.hace * 864e5)) })));
 }
@@ -486,6 +489,7 @@ async function carga() {
       if (token) { try { d = (await leeRemoto()).blog } catch (e) { if (e.status === 401) { token = null; ls.del('clave') } } }
       if (!d) { const r = await fetch('blog.json', { cache: 'no-cache' }); if (!r.ok) throw 0; d = await r.json() }
       aplica(d);
+      if (token) await cargaPriv();
     } catch { E.error = 'The posts could not be loaded. Reload the page in a moment.' }
   }
   E.cargado = true;
@@ -494,6 +498,7 @@ function aplica(d) { E.cfg = { ...CFG0, ...d.cfg }; E.posts = ordena(d.posts || 
 
 /* ---------- GitHub ---------- */
 let rama = null;
+const ramas = {};
 class Fallo extends Error { constructor(m, s) { super(m); this.status = s } }
 async function gh(ruta, o = {}) {
   let r;
@@ -512,16 +517,17 @@ async function gh(ruta, o = {}) {
 }
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const b64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.onerror = () => no(f.error); f.readAsDataURL(blob) });
-async function leeRemoto(s = SITIO) {
-  const R = `/repos/${s.owner}/${s.repo}`;
-  if (!rama) rama = (await gh(R)).default_branch;
-  const sha = (await gh(`${R}/git/ref/heads/${rama}`)).object.sha;
+async function leeRemoto(s = SITIO, archivo = 'blog.json') {
+  const R = `/repos/${s.owner}/${s.repo}`, k = (s.owner + '/' + s.repo).toLowerCase();
+  if (!ramas[k]) ramas[k] = s === SITIO && rama || (await gh(R)).default_branch;
+  const br = ramas[k]; if (s === SITIO) rama = br;
+  const sha = (await gh(`${R}/git/ref/heads/${br}`)).object.sha;
   let blog = null;
-  try { blog = JSON.parse(await gh(`${R}/contents/blog.json?ref=${sha}`, { raw: true })) } catch (e) { if (e.status !== 404) throw e }
-  return { sha, blog };
+  try { blog = JSON.parse(await gh(`${R}/contents/${archivo}?ref=${sha}`, { raw: true })) } catch (e) { if (e.status !== 404) throw e }
+  return { sha, blog, br };
 }
 /* Un cambio = un solo commit. Lee siempre lo último, para no pisar lo publicado desde otro dispositivo. */
-async function cambia(s, mensaje, archivos, borra, aplicaA, di = () => { }) {
+async function cambia(s, mensaje, archivos, borra, aplicaA, di = () => { }, archivo = 'blog.json') {
   const R = `/repos/${s.owner}/${s.repo}`, subidos = [];
   let i = 0;
   for (const a of archivos) {
@@ -530,14 +536,14 @@ async function cambia(s, mensaje, archivos, borra, aplicaA, di = () => { }) {
   }
   di('Publishing…');
   for (let intento = 0; ; intento++) {
-    const { sha, blog } = await leeRemoto(s);
+    const { sha, blog, br } = await leeRemoto(s, archivo);
     const nuevo = aplicaA(blog || { app: MARCA, cfg: { ...CFG0 }, posts: [] }); nuevo.app = MARCA; nuevo.rev = Date.now();
     const base = (await gh(`${R}/git/commits/${sha}`)).tree.sha;
     let quita = [];
     if (borra.length) { const t = await gh(`${R}/git/trees/${base}?recursive=1`); const hay = new Set(t.tree.map(x => x.path)); quita = borra.filter(p => hay.has(p)).map(path => ({ path, mode: '100644', type: 'blob', sha: null })) }
-    const tree = await gh(`${R}/git/trees`, { method: 'POST', body: { base_tree: base, tree: [...subidos, ...quita, { path: 'blog.json', mode: '100644', type: 'blob', content: JSON.stringify(nuevo, null, 1) }] } });
+    const tree = await gh(`${R}/git/trees`, { method: 'POST', body: { base_tree: base, tree: [...subidos, ...quita, { path: archivo, mode: '100644', type: 'blob', content: JSON.stringify(nuevo, null, 1) }] } });
     const com = await gh(`${R}/git/commits`, { method: 'POST', body: { message: mensaje, tree: tree.sha, parents: [sha] } });
-    try { await gh(`${R}/git/refs/heads/${rama}`, { method: 'PATCH', body: { sha: com.sha } }); return nuevo }
+    try { await gh(`${R}/git/refs/heads/${br}`, { method: 'PATCH', body: { sha: com.sha } }); return nuevo }
     catch (e) { if (![409, 422].includes(e.status) || intento > 2) throw e; await espera(600) }
   }
 }
@@ -586,15 +592,50 @@ function documento(cfg, s) {
   return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${T}</title><meta name="description" content="${D}"><meta property="og:title" content="${T}"><meta property="og:description" content="${D}"><meta property="og:type" content="website"><meta name="theme-color" content="#DDEBF3"><link rel="icon" href="${$('link[rel=icon]').getAttribute('href')}"><style id="estilo">${$('#estilo').textContent}</style></head><body><div id="raiz"></div><noscript>This blog needs JavaScript.</noscript><${f} type="application/json" id="sitio">${JSON.stringify({ owner: s.owner, repo: s.repo })}</${f}><${f} type="application/json" id="ejemplos">[]</${f}><${f} id="app">${$('#app').textContent}</${f}></body></html>\n`;
 }
 
+/* ---------- posts ocultos ----------
+   Se guardan en otro repositorio de la dueña, PRIVADO (blog-private, archivo private.json): solo se leen con su clave.
+   Ocultar o mostrar un post lo mueve de un repositorio al otro. */
+const PRIV_REPO = 'blog-private', PRIV_ARCHIVO = 'private.json';
+const priv = () => ({ owner: SITIO.owner, repo: PRIV_REPO });
+let privListo = false;
+const marcaOcultos = d => (d?.posts || []).map(x => ({ ...x, oculto: true }));
+async function cargaPriv() {
+  E.privados = [];
+  try {
+    const s = priv(), r = await gh(`/repos/${s.owner}/${s.repo}`); if (!r.private) return;
+    privListo = true; E.privados = marcaOcultos((await leeRemoto(s, PRIV_ARCHIVO)).blog);
+  } catch (e) { if (![404, 409].includes(e.status)) console.warn('Hidden posts:', e.message) }
+}
+async function asegPriv(di = () => { }) {
+  const s = priv(); if (privListo) return s;
+  try { const r = await gh(`/repos/${s.owner}/${s.repo}`); if (!r.private) throw new Fallo(`Your GitHub account already has a public repository called “${PRIV_REPO}”. Make it private (or rename it) to use hidden posts.`, 0) }
+  catch (e) {
+    if (e.status !== 404) throw e;
+    di('Creating your private space on GitHub…');
+    await gh('/user/repos', { method: 'POST', body: { name: s.repo, description: 'Hidden posts of my blog (private)', private: true, auto_init: true, has_issues: false, has_projects: false, has_wiki: false } });
+    for (let i = 0; ; i++) { try { await leeRemoto(s, PRIV_ARCHIVO); break } catch (er) { delete ramas[(s.owner + '/' + s.repo).toLowerCase()]; if (i > 8 || ![404, 409].includes(er.status)) throw er; await espera(1200) } }
+  }
+  privListo = true; return s;
+}
+const cambiaPriv = async (mensaje, f, di) => { const s = await asegPriv(di); const d = await cambia(s, mensaje, [], [], b => ({ app: MARCA, posts: f(b.posts || []) }), di, PRIV_ARCHIVO); E.privados = marcaOcultos(d) };
 async function guarda(p, antes, di) {
   if (!SITIO) { E.posts = ordena([p, ...E.posts.filter(x => x.id !== p.id)]); await db.set('posts', E.posts); return null }
   await subeNube(p, di);
-  const { q, archivos } = empaqueta(p), sigue = new Set(rutas(q));
+  if (p.oculto && (p.media || []).some(m => m.blob)) throw new Error('Hidden posts can only have photos or videos if Cloudinary is set up in Settings; otherwise they would be uploaded to your public repository.');
+  const { q, archivos } = empaqueta(p), sigue = new Set(rutas(q)); delete q.oculto;
+  if (p.oculto) {
+    await cambiaPriv('Save: ' + p.titulo, ps => ordena([q, ...ps.filter(x => x.id !== q.id)]), di);
+    if (antes && !antes.oculto) aplica(await cambia(SITIO, 'Hide: ' + antes.titulo, [], [], b => ({ ...b, posts: b.posts.filter(x => x.id !== q.id) }), di));
+    return 'oculto';
+  }
   const d = await cambia(SITIO, 'Publish: ' + p.titulo, archivos, rutas(antes).filter(r => !sigue.has(r)), b => ({ ...b, posts: ordena([q, ...b.posts.filter(x => x.id !== q.id)]) }), di);
-  aplica(d); return d.rev;
+  aplica(d);
+  if (antes?.oculto) await cambiaPriv('Unhide: ' + p.titulo, ps => ps.filter(x => x.id !== q.id), di);
+  return d.rev;
 }
 async function borra(p) {
   if (!SITIO) { E.posts = E.posts.filter(x => x.id !== p.id); await db.set('posts', E.posts); return }
+  if (p.oculto) return cambiaPriv('Delete: ' + p.titulo, ps => ps.filter(x => x.id !== p.id));
   aplica(await cambia(SITIO, 'Delete: ' + p.titulo, [], rutas(p), b => ({ ...b, posts: b.posts.filter(x => x.id !== p.id) })));
 }
 async function guardaCfg(cfg) {
@@ -672,7 +713,7 @@ function barra(donde) {
 }
 const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, h('span', {}, E.cfg.nombre + ', ' + new Date().getFullYear()), SITIO && !token && h('a', { href: '#/entrar' }, 'Log in to write')));
 const cabeza = donde => h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, h('a', { href: '#/', 'aria-current': donde === 'home' && 'page' }, 'Home'), h('a', { href: '#/about', 'aria-current': donde === 'about' && 'page' }, 'About')));
-const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'));
+const dato = p => h('p', { class: 'dato' }, icono(p.tipo), h('span', {}, NOMBRES[p.tipo]), h('time', { datetime: p.fecha }, fechaLarga(p.fecha)), p.ejemplo && h('span', {}, '(example)'), p.oculto && h('span', { class: 'oculta', title: 'Only you can see this post' }, 'Hidden'));
 
 /* ---------- tags y búsqueda ----------
    Cada entrada guarda sus tags en minúsculas (p.tags). La búsqueda y los tags elegidos se mantienen al cambiar de filtro;
@@ -765,19 +806,19 @@ function vEntrada(id) {
   const copia = h('button', { class: 'enlace', onclick: async () => { const u = location.href; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: p.titulo, url: u }); await navigator.clipboard.writeText(u); copia.textContent = 'Link copied' } catch (e) { if (e.name !== 'AbortError') copia.replaceWith(h('span', {}, u)) } } }, 'Share');
   return [cabeza(''), h('main', { class: 'ancho' }, h('article', { class: 'entrada ' + p.tipo },
     h('header', {}, dato(p), h('h1', { tabindex: '-1' }, p.titulo), tagsDe(p).length > 0 && h('p', { class: 'etiquetas' }, tagsDe(p).map(t => h('a', { href: '#/tag/' + encodeURIComponent(t) }, '#' + t)))), medios.length > 0 && h('div', { class: 'medios' }, medios), p.html && enriquece(h('div', { class: 'texto', html: limpia(p.html) })),
-    h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
+    h('div', { class: 'pie' }, h('nav', { 'aria-label': 'Other posts' }, sig && h('span', {}, 'Next: ', h('a', { href: '#/e/' + sig.id }, sig.titulo)), ant && h('span', {}, 'Previous: ', h('a', { href: '#/e/' + ant.id }, ant.titulo))), h('div', { class: 'acciones', style: 'margin:0' }, SITIO && !p.oculto && copia, duena() && !p.ejemplo && h('a', { href: '#/escribir/' + p.id }, 'Edit'))))), pieWeb()];
 }
 
 /* ---------- escribir ---------- */
 async function vEscribir(id) {
-  const antes = id && E.posts.find(p => p.id === id), kb = 'borrador' + (SITIO ? '-web' : '');
+  const antes = id && [...E.posts, ...E.privados].find(p => p.id === id), kb = 'borrador' + (SITIO ? '-web' : '');
   const b = !antes && await db.get(kb);
   const p = antes ? { ...antes, media: (antes.media || []).map(m => ({ ...m })) } : b || { id: nid(), tipo: 'opinion', titulo: '', html: '', fecha: iso(new Date()), media: [], enlace: '' };
   p.media.forEach(m => m.id ||= nid());
   let aMano = !!antes || !!b?.aMano, ocupado = false, tmr, hecho = false;
   const estado = h('p', { class: 'estado', role: 'status' }), adj = h('div', { class: 'adjuntos' });
   const di = (t, mal) => { estado.textContent = t; estado.className = 'estado' + (mal ? ' mal' : '') };
-  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim(); p.tags = limpiaTags(etq.value) };
+  const lee = () => { p.titulo = tit.value.trim(); p.html = limpia(ed.innerHTML); p.fecha = fecha.value || iso(new Date()); p.enlace = enl.value.trim(); p.tags = limpiaTags(etq.value); p.oculto = !!oc?.checked };
   const borrador = () => { if (antes || hecho) return; clearTimeout(tmr); tmr = setTimeout(() => { if (hecho) return; lee(); db.set(kb, { ...p, aMano }).then(() => { if (!ocupado && !estado.classList.contains('mal')) di(db.falla ? 'This browser doesn’t save drafts: publish before closing.' : 'Draft saved in this browser') }) }, 700) };
   const tipos = h('fieldset', { class: 'campo' }, h('legend', {}, 'What are you posting?'), h('div', { class: 'tipos' }, ['foto', 'video', 'opinion'].map(t => h('label', {}, h('input', { type: 'radio', name: 'tipo', value: t, checked: p.tipo === t, onchange: () => { p.tipo = t; aMano = true; borrador() } }), icono(t), NOMBRES[t]))));
   const deduce = () => { if (aMano) return; p.tipo = p.media.some(m => m.kind === 'vid') || lector(enl.value) ? 'video' : p.media.length ? 'foto' : 'opinion'; tipos.querySelector(`[value=${p.tipo}]`).checked = true };
@@ -785,7 +826,7 @@ async function vEscribir(id) {
   const fecha = h('input', { type: 'date', id: 'fecha', value: p.fecha, onchange: borrador });
   const etq = h('input', { type: 'text', id: 'etq', value: tagsDe(p).join(', '), maxlength: 300, placeholder: 'statistics, probability, r', autocomplete: 'off', oninput: () => { pintaSug(); borrador() } });
   const sug = h('div', { class: 'tags' });
-  const pintaSug = () => { const ya = limpiaTags(etq.value), resto = cuentaTags(E.posts).map(x => x[0]).filter(t => !ya.includes(t)).slice(0, 20); sug.replaceChildren(...resto.map(t => h('button', { type: 'button', class: 'tag', title: 'Add #' + t, onclick: () => { etq.value = [...limpiaTags(etq.value), t].join(', '); pintaSug(); borrador() } }, '+ ' + t))); sug.hidden = !resto.length };
+  const pintaSug = () => { const ya = limpiaTags(etq.value), resto = cuentaTags(visibles()).map(x => x[0]).filter(t => !ya.includes(t)).slice(0, 20); sug.replaceChildren(...resto.map(t => h('button', { type: 'button', class: 'tag', title: 'Add #' + t, onclick: () => { etq.value = [...limpiaTags(etq.value), t].join(', '); pintaSug(); borrador() } }, '+ ' + t))); sug.hidden = !resto.length };
   pintaSug();
   const avisoEnl = h('p', { class: 'nota' }, 'Works with YouTube, Vimeo and TikTok.');
   const enl = h('input', { type: 'url', id: 'enl', value: p.enlace || '', placeholder: 'https://www.youtube.com/watch?v=…', oninput: () => { const l = lector(enl.value); avisoEnl.textContent = !enl.value.trim() ? 'Works with YouTube, Vimeo and TikTok.' : l ? `${l.de} video recognized.` : 'I don’t recognize this link. Copy the full address of the video on YouTube, Vimeo or TikTok.'; avisoEnl.className = enl.value.trim() && !l ? 'nota mal' : 'nota'; deduce(); borrador() } });
@@ -931,7 +972,9 @@ async function vEscribir(id) {
   }
   const fich = h('input', { type: 'file', id: 'fich', accept: 'image/*,video/*', multiple: true, hidden: true, onchange: () => { mete([...fich.files]); fich.value = '' } });
   const suelta = h('div', { class: 'suelta', ondragover: e => { e.preventDefault(); suelta.classList.add('encima') }, ondragleave: () => suelta.classList.remove('encima'), ondrop: e => { e.preventDefault(); suelta.classList.remove('encima'); mete([...e.dataTransfer.files]) } }, h('button', { type: 'button', class: 'boton claro', onclick: () => fich.click() }, 'Choose photos or videos'), h('span', { class: 'nota' }, 'or drag them here. Videos up to 40 MB.'), fich);
-  const pub = h('button', { type: 'submit', class: 'boton' }, antes ? 'Save changes' : SITIO ? 'Publish' : 'Publish to the test copy');
+  const textoPub = () => oc?.checked ? 'Save hidden' : antes ? (antes.oculto ? 'Publish' : 'Save changes') : SITIO ? 'Publish' : 'Publish to the test copy';
+  const oc = SITIO && h('input', { type: 'checkbox', id: 'oc', checked: !!p.oculto, onchange: () => { pub.textContent = textoPub(); borrador() } });
+  const pub = h('button', { type: 'submit', class: 'boton' }, textoPub());
   const form = h('form', { novalidate: true, onsubmit: async e => {
     e.preventDefault(); if (ocupado) return; lee();
     if (!p.titulo) { di('Give it a title.', true); return tit.focus() }
@@ -941,7 +984,7 @@ async function vEscribir(id) {
     if (p.tipo === 'video' && !p.enlace && !p.media.some(m => m.kind === 'vid')) { di('You chose “Video”, but there isn’t one. Add it, paste a link or change the type.', true); return }
     ocupado = true; pub.disabled = true; clearTimeout(tmr);
     try {
-      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, tags: p.tags || [], media: p.media };
+      const post = { id: p.id, tipo: p.tipo, titulo: p.titulo, html: p.html, fecha: p.fecha, creado: p.creado || new Date().toISOString(), enlace: p.enlace, tags: p.tags || [], oculto: !!p.oculto, media: p.media };
       const rev = await guarda(post, antes, di); hecho = true; clearTimeout(tmr); if (!antes) await db.del(kb);
       if (rev) anuncia(rev); else if (db.falla) anuncia(0);
       location.hash = '#/e/' + p.id;
@@ -961,6 +1004,7 @@ async function vEscribir(id) {
         h('li', {}, h('b', {}, 'References: '), 'a heading called ', h('code', {}, 'References'), ' followed by a list whose items start with a key, like ', h('code', {}, '[casella] Casella & Berger, Statistical Inference.'), ' Cite it in the text with ', h('code', {}, '[@casella]'), ' or ', h('code', {}, '[@casella; @ross]'), '.'),
         h('li', {}, h('b', {}, 'Embeds: '), 'paste a Desmos, GeoGebra or Shiny link on its own line. Add a number after it to change the height: ', h('code', {}, 'https://www.desmos.com/calculator/abc123 700'), '.'))), vista),
     h('div', { class: 'campo' }, h('label', { for: 'fecha' }, 'Date'), fecha),
+    oc && h('div', { class: 'campo' }, h('label', { class: 'casilla' }, oc, 'Hidden: only you can see it, when you’re logged in'), h('p', { class: 'nota' }, 'It’s kept in a private repository of your GitHub, not in the public blog. Its photos stay on Cloudinary, at addresses that are hard to guess. If the post was public before, its old version remains in the public history.')),
     h('div', { class: 'acciones' }, pub, !antes && h('button', { type: 'button', class: 'enlace', onclick: async () => { hecho = true; clearTimeout(tmr); await db.del(kb); pinta() } }, 'Clear and start over'), antes && h('a', { href: '#/e/' + p.id }, 'Cancel')), estado);
   pintaAdj();
   return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, antes ? 'Edit post' : 'Write'), form)];
@@ -968,6 +1012,7 @@ async function vEscribir(id) {
 /* aviso flotante bajo la barra tras publicar */
 let aviso = null;
 function anuncia(rev) {
+  if (rev === 'oculto') { const este = aviso = h('p', { class: 'ancho estado', role: 'status' }, 'Saved as hidden: only you can see it.'); setTimeout(() => { if (aviso === este) { este.remove(); aviso = null } }, 8000); return }
   aviso = h('p', { class: 'ancho estado', role: 'status' }, rev ? 'Published. It will take about a minute for everyone to see it…' : 'This browser doesn’t allow saving here: you’ll only see it until you close the page. Download the file and open it in your browser.');
   const este = aviso; if (rev) hastaVisible(SITIO, rev).then(ok => { este.textContent = ok ? 'It’s online: everyone can see it now.' : 'It’s saved, but GitHub is taking longer than usual to show it. Check again in a few minutes.'; setTimeout(() => { if (aviso === este) { este.remove(); aviso = null } }, 12000) });
 }
@@ -978,7 +1023,7 @@ function vEntradas() {
     const normal = () => acc.replaceChildren(h('a', { href: '#/escribir/' + p.id }, 'Edit'), h('button', { class: 'enlace peligro', onclick: () => { acc.replaceChildren(h('button', { class: 'enlace peligro', onclick: async e => { e.target.disabled = true; e.target.textContent = 'Deleting…'; try { await borra(p); pinta() } catch (er) { est.textContent = er.message; normal() } } }, 'Yes, delete'), h('button', { class: 'enlace', onclick: normal }, 'No')); acc.firstChild.focus() } }, 'Delete'));
     normal(); return h('li', {}, h('div', { class: 'q' }, h('a', { href: '#/e/' + p.id }, p.titulo), dato(p), est), acc);
   };
-  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'My posts'), E.posts.length ? [h('ul', { class: 'lista' }, E.posts.map(fila)), SITIO && h('p', { class: 'nota', style: 'margin-top:1rem' }, 'What you delete disappears from the blog, but GitHub keeps a copy in its history, which is public.')] : [h('p', {}, SITIO ? 'You haven’t published anything yet.' : 'What you see on the blog now are examples. They disappear as soon as you publish your first post.'), h('div', { class: 'acciones' }, h('a', { class: 'boton', href: '#/escribir' }, 'Write the first one'))])];
+  return [h('main', { class: 'ancho taller' }, h('h1', { tabindex: '-1' }, 'My posts'), visibles().length ? [h('ul', { class: 'lista' }, visibles().map(fila)), SITIO && h('p', { class: 'nota', style: 'margin-top:1rem' }, 'What you delete disappears from the blog, but GitHub keeps a copy in its history, which is public.')] : [h('p', {}, SITIO ? 'You haven’t published anything yet.' : 'What you see on the blog now are examples. They disappear as soon as you publish your first post.'), h('div', { class: 'acciones' }, h('a', { class: 'boton', href: '#/escribir' }, 'Write the first one'))])];
 }
 /* página «About me»: su texto se escribe en Ajustes y se guarda en blog.json (cfg.about) */
 function vAbout() {
@@ -996,7 +1041,7 @@ function vAjustes() {
     h('div', { class: 'campo' }, h('label', { for: 'n' }, 'Blog name'), n), h('div', { class: 'campo' }, h('label', { for: 'f' }, 'Tagline'), f),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: 'rab' }, 'About me'), ab, h('p', { class: 'nota' }, 'Shown on the About page. Ctrl+B for bold, Ctrl+I for italic; math with $…$ works too.')),
     SITIO && [h('div', { class: 'campo' }, h('label', { for: 'cn' }, 'Cloudinary: cloud name'), cn), h('div', { class: 'campo' }, h('label', { for: 'cp' }, 'Cloudinary: upload preset (unsigned)'), cp, h('p', { class: 'nota' }, 'With these two values, new photos and videos are stored on Cloudinary instead of GitHub. If empty, they are stored on GitHub as before.'))],
-    h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); location.hash = '#/' } }, 'Log out on this device')), est))];
+    h('div', { class: 'acciones' }, bt, SITIO && h('button', { type: 'button', class: 'enlace', onclick: () => { token = null; ls.del('clave'); E.privados = []; privListo = false; location.hash = '#/' } }, 'Log out on this device')), est))];
 }
 const campoClave = () => h('input', { type: 'password', id: 'clave', name: 'password', autocomplete: 'current-password', spellcheck: 'false', placeholder: 'ghp_…' });
 function vEntrar() {
