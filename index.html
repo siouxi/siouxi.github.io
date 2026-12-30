@@ -94,8 +94,22 @@ main{flex:1}
 
 /* una entrada */
 .cabeza{padding-block:1.3rem;display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-.menu{border-bottom:1px solid var(--linea)}
-.menu .ancho{display:flex;justify-content:flex-end;align-items:center;gap:1.8rem;min-height:56px;font-weight:600}
+.menu{border-bottom:1px solid var(--linea);position:sticky;top:0;z-index:30;background:var(--fondo)}
+html{scroll-padding-top:72px}
+.menu .ancho{display:flex;align-items:center;gap:1rem;min-height:56px;font-weight:600}
+.menu .marca{font-weight:800;font-size:1.1rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu nav{display:flex;gap:1.8rem;margin-left:auto}
+.hamb{display:none}
+@media (max-width:600px){
+.hamb{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin:0 -10px 0 auto;border:0;background:none;color:inherit;cursor:pointer;border-radius:4px}
+.hamb span,.hamb span::before,.hamb span::after{display:block;width:22px;height:2px;background:currentColor;border-radius:2px;transition:transform .2s,background .2s}
+.hamb span{position:relative}.hamb span::before,.hamb span::after{content:'';position:absolute;left:0}.hamb span::before{top:-7px}.hamb span::after{top:7px}
+.abierto .hamb span{background:transparent}.abierto .hamb span::before{transform:translateY(7px) rotate(45deg)}.abierto .hamb span::after{transform:translateY(-7px) rotate(-45deg)}
+.menu .ancho{flex-wrap:wrap;gap:0 1rem}
+.menu nav{display:none;flex-basis:100%;flex-direction:column;gap:0;margin:0 0 .5rem;border-top:1px solid var(--linea)}
+.menu.abierto nav{display:flex}
+.menu nav a{padding:.8rem 0;border-bottom:1px solid var(--linea)}.menu nav a:last-child{border-bottom:0}
+}
 .menu a{text-decoration:none;padding:.35rem 0}
 .menu a:hover,.menu a[aria-current]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}
 .cabeza .marca{font-weight:900;font-size:1.9rem;letter-spacing:-.05em;text-decoration:none;line-height:1}
@@ -780,7 +794,17 @@ function barra(donde) {
       : [h('span', { class: 'aviso' }, 'Test copy: only you can see it'), h('a', { class: 'poner', href: '#/publicar' }, 'Put it online')]));
 }
 const pieWeb = () => h('footer', { class: 'web' }, h('div', { class: 'ancho' }, h('span', {}, E.cfg.nombre + ', ' + new Date().getFullYear()), SITIO && !token && h('a', { href: '#/entrar' }, 'Log in to write')));
-const cabeza = donde => { const it = (u, k, t) => h('a', { href: u, 'aria-current': donde === k && 'page' }, t); return h('header', { class: 'menu' }, h('nav', { class: 'ancho', 'aria-label': 'Main' }, it('#/', 'home', 'Home'), (series().length > 0 || duena()) && it('#/series', 'series', 'Series'), (E.cfg.cv || duena()) && it('#/cv', 'cv', 'CV'), it('#/about', 'about', 'About'))) };
+/* barra de arriba: en pantallas estrechas los enlaces se esconden tras un botón ☰ */
+const cabeza = donde => {
+  const it = (u, k, t) => h('a', { href: u, 'aria-current': donde === k && 'page' }, t);
+  const nav = h('nav', { id: 'menu-nav', 'aria-label': 'Main' }, it('#/', 'home', 'Home'), (series().length > 0 || duena()) && it('#/series', 'series', 'Series'), (E.cfg.cv || duena()) && it('#/cv', 'cv', 'CV'), it('#/about', 'about', 'About'));
+  const bt = h('button', { type: 'button', class: 'hamb', 'aria-expanded': 'false', 'aria-controls': 'menu-nav', 'aria-label': 'Menu' }, h('span', { 'aria-hidden': 'true' }));
+  const cab = h('header', { class: 'menu' }, h('div', { class: 'ancho' }, donde !== 'home' && h('a', { class: 'marca', href: '#/' }, E.cfg.nombre), bt, nav));
+  const pon = a => { cab.classList.toggle('abierto', a); bt.setAttribute('aria-expanded', a) };
+  bt.onclick = () => pon(!cab.classList.contains('abierto'));
+  cab.addEventListener('keydown', e => { if (e.key === 'Escape' && cab.classList.contains('abierto')) { pon(false); bt.focus() } });
+  return cab;
+};
 /* ---------- series: posts con el mismo nombre de serie, en orden de fecha ---------- */
 const limpiaSerie = t => (t || '').replace(/\//g, '-').replace(/\s+/g, ' ').trim().slice(0, 80);
 function series(ps = visibles()) {
